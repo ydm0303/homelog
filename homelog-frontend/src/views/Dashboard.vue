@@ -1,6 +1,6 @@
 <template>
-  <div class="dashboard-page" :class="{ 'is-ready': !loading }">
-    <section class="welcome-block block-enter" style="--stagger-index: 0">
+  <div class="dashboard-page">
+    <section class="welcome-block">
       <div class="welcome-row">
         <div class="welcome-copy">
           <div class="welcome-topline">
@@ -9,7 +9,7 @@
           </div>
 
           <h1>欢迎回家，{{ displayName }}</h1>
-          <p class="focus-summary">{{ focusSummary }}</p>
+          <p>把家里的小事，一件一件安心收好。</p>
         </div>
 
         <div class="date-card">
@@ -20,82 +20,157 @@
       </div>
     </section>
 
-    <AsyncState
-      class="stats-strip block-enter"
-      :class="{ 'is-ready': !loading }"
-      style="--stagger-index: 1"
-      :loading="loading"
-      :rows="1"
-      min-height="76px"
-      aria-label="家庭记录全景统计"
-    >
-      <div class="stats-row">
-        <div class="stats-total">
-          <span class="stats-total-value">{{ animatedTotalCount }}</span>
-          <span class="stats-total-label">条家庭记录</span>
-        </div>
-        <ul class="stats-capsules">
-          <li v-for="m in moduleStats" :key="m.moduleId" class="stat-capsule" :class="getModuleColorClass(m.moduleKey)">
-            <el-icon class="capsule-icon"><component :is="getModuleIcon(m.moduleKey)" /></el-icon>
-            <span class="capsule-name">{{ m.name }}</span>
-            <span class="capsule-count">{{ m.count }}</span>
-          </li>
-        </ul>
-      </div>
-    </AsyncState>
-
-    <div class="panel-grid lower-grid">
-      <section class="soft-card action-card block-enter" style="--stagger-index: 2">
+    <div v-loading="loading" class="panel-grid upper-grid">
+      <section class="soft-card todo-card">
         <header class="card-header">
           <div class="title-wrap">
-            <div class="mini-icon orange"><el-icon><AlarmClock /></el-icon></div>
+            <div class="mini-icon orange"><el-icon><Checked /></el-icon></div>
             <div class="title-copy">
-              <h2>今日行动</h2>
-              <small>该处理的事，按紧急程度排好队</small>
+              <h2>今日待办</h2>
+              <small>把今天的小事安排好</small>
             </div>
           </div>
 
           <button type="button" class="text-link" @click="goToModule('todo')">查看全部 <span class="link-arrow" aria-hidden="true">›</span></button>
         </header>
 
-        <AsyncState
-          :loading="loading"
-          :empty="actionItems.length === 0"
-          empty-title="今天没有需要处理的事"
-          empty-description="待办和到期提醒会汇总在这里，安心过好每一天"
-          :rows="4"
-          min-height="180px"
-        >
-          <template #empty-actions>
-            <button class="primary-btn" type="button" @click="showCreateDialog = true">添加第一条</button>
-          </template>
+        <div class="card-body">
+          <div v-if="!loading && todoList.length === 0" class="empty-state">
+            <div class="empty-figure">
+              <EmptyIllustration variant="todo" :size="170" />
+            </div>
+            <h3>还没有今日待办</h3>
+            <p>把家务、采购、家人约定记在这里，不错过重要小事</p>
+            <button class="primary-btn" type="button" @click="goToModule('todo')">添加第一个待办</button>
+          </div>
 
-          <TransitionGroup name="list-fade" tag="div" class="simple-list">
+          <div v-else class="simple-list">
             <article
-              v-for="item in actionItems"
-              :key="`${item.kind}-${item.id}`"
+              v-for="item in todoList"
+              :key="item.id"
               class="simple-item"
               role="button"
               tabindex="0"
               @click="goToDetail(item)"
               @keyup.enter="goToDetail(item)"
             >
-              <span v-if="item.kind === 'todo'" class="simple-dot"></span>
-              <span v-else class="module-badge" :class="getModuleColorClass(item.moduleKey)">{{ item.moduleName }}</span>
+              <span class="simple-dot"></span>
               <div class="simple-item-body">
                 <h3>{{ item.title || getFirstFieldValue(item) }}</h3>
                 <p>{{ getRecordSummary(item) }}</p>
               </div>
-              <span v-if="item.kind === 'remind'" class="expire-badge" :class="getExpiringClass(item.remindDate)">
-                {{ getExpiringLabel(item.remindDate) }}
-              </span>
-              <span v-else class="simple-arrow">›</span>
+              <span class="simple-arrow">›</span>
             </article>
-          </TransitionGroup>
-        </AsyncState>
+          </div>
+        </div>
       </section>
 
-      <aside class="soft-card shortcut-panel block-enter" :class="{ 'is-collapsed': shortcutCollapsed }" style="--stagger-index: 3">
+      <section class="soft-card expiring-card">
+        <header class="card-header">
+          <div class="title-wrap">
+            <div class="mini-icon orange"><el-icon><AlarmClock /></el-icon></div>
+            <div class="title-copy">
+              <h2>即将到期</h2>
+              <small>重要日期，提前放在心上</small>
+            </div>
+          </div>
+
+          <button type="button" class="text-link" @click="goToModule('drug')">查看全部 <span class="link-arrow" aria-hidden="true">›</span></button>
+        </header>
+
+        <div v-if="!loading && expiringList.length === 0" class="empty-state">
+          <div class="empty-figure">
+            <EmptyIllustration variant="alert" :size="170" />
+          </div>
+          <h3>暂无即将到期项目</h3>
+          <p>药品有效期、证件到期会在这里提前提醒你</p>
+          <button class="primary-btn" type="button" @click="goToModule('drug')">新增提醒</button>
+        </div>
+
+        <div v-else class="simple-list">
+          <article
+            v-for="item in expiringList"
+            :key="`${item.moduleKey}-${item.id}`"
+            class="simple-item"
+            role="button"
+            tabindex="0"
+            @click="goToDetail(item)"
+            @keyup.enter="goToDetail(item)"
+          >
+            <span class="module-badge" :class="getModuleColorClass(item.moduleKey)">{{ item.moduleName }}</span>
+            <div class="simple-item-body">
+              <h3>{{ item.title || getFirstFieldValue(item) }}</h3>
+              <p>{{ getRecordSummary(item) }}</p>
+            </div>
+            <span class="expire-badge" :class="getExpiringClass(item.remindDate)">
+              {{ getExpiringLabel(item.remindDate) }}
+            </span>
+          </article>
+        </div>
+      </section>
+    </div>
+
+    <div v-loading="loading" class="panel-grid lower-grid">
+      <section class="soft-card recent-card-panel">
+        <header class="card-header recent-header">
+          <div class="title-wrap">
+            <div class="mini-icon purple"><el-icon><Clock /></el-icon></div>
+            <div class="title-copy">
+              <h2>最近记录</h2>
+              <small>家里的点滴，都有迹可循</small>
+            </div>
+          </div>
+
+          <el-select
+            v-model="recentModuleFilter"
+            placeholder="筛选模块"
+            size="small"
+            class="filter-select"
+            @change="fetchRecentRecords"
+          >
+            <el-option label="全部模块" value="" />
+            <el-option v-for="module in enabledModules" :key="module.id" :label="module.name" :value="module.moduleKey" />
+          </el-select>
+        </header>
+
+        <EmptyState v-if="!loading && recentRecords.length === 0" compact title="暂无记录" description="新记录会显示在这里" />
+
+        <div v-else class="record-list">
+          <article
+            v-for="record in visibleRecentRecords"
+            :key="record.id"
+            class="record-item"
+            role="button"
+            tabindex="0"
+            @click="goToDetail(record)"
+            @keyup.enter="goToDetail(record)"
+          >
+            <div class="record-left">
+              <span class="module-badge" :class="getModuleColorClass(record.moduleKey)">{{ record.moduleName }}</span>
+              <div class="record-meta">{{ formatDateTime(record.createdAt) }}</div>
+            </div>
+            <div class="record-body">
+              <h3>{{ record.title || getFirstFieldValue(record) }}</h3>
+              <p>{{ record.summary || getRecordSummary(record) }}</p>
+            </div>
+            <div class="record-actions">
+              <button type="button" aria-label="查看详情">↗</button>
+            </div>
+          </article>
+
+          <button
+            v-if="recentRecords.length > RECENT_LIMIT"
+            type="button"
+            class="record-toggle"
+            @click="recentExpanded = !recentExpanded"
+          >
+            {{ recentExpanded ? '收起' : `展开全部 ${recentRecords.length} 条` }}
+            <el-icon><ArrowUp v-if="recentExpanded" /><ArrowDown v-else /></el-icon>
+          </button>
+        </div>
+      </section>
+
+      <aside class="soft-card shortcut-panel" :class="{ 'is-collapsed': shortcutCollapsed }">
         <header class="card-header shortcut-header-row">
           <div class="title-wrap">
             <div class="mini-icon blue"><el-icon><Grid /></el-icon></div>
@@ -138,72 +213,6 @@
       </aside>
     </div>
 
-    <section class="soft-card recent-card-panel block-enter" style="--stagger-index: 4">
-      <header class="card-header recent-header">
-        <div class="title-wrap">
-          <div class="mini-icon purple"><el-icon><Clock /></el-icon></div>
-          <div class="title-copy">
-            <h2>最近记录</h2>
-            <small>家里的点滴，都有迹可循</small>
-          </div>
-        </div>
-
-        <el-select
-          v-model="recentModuleFilter"
-          placeholder="筛选模块"
-          size="small"
-          class="filter-select"
-          @change="fetchRecentRecords"
-        >
-          <el-option label="全部模块" value="" />
-          <el-option v-for="module in enabledModules" :key="module.id" :label="module.name" :value="module.moduleKey" />
-        </el-select>
-      </header>
-
-      <AsyncState
-        :loading="loading"
-        :empty="recentRecords.length === 0"
-        empty-title="暂无记录"
-        empty-description="新记录会显示在这里"
-        :rows="4"
-        min-height="200px"
-      >
-        <TransitionGroup name="list-fade" tag="div" class="record-list">
-          <article
-            v-for="record in visibleRecentRecords"
-            :key="record.id"
-            class="record-item"
-            role="button"
-            tabindex="0"
-            @click="goToDetail(record)"
-            @keyup.enter="goToDetail(record)"
-          >
-            <div class="record-left">
-              <span class="module-badge" :class="getModuleColorClass(record.moduleKey)">{{ record.moduleName }}</span>
-              <div class="record-meta">{{ formatDateTime(record.createdAt) }}</div>
-            </div>
-            <div class="record-body">
-              <h3>{{ record.title || getFirstFieldValue(record) }}</h3>
-              <p>{{ record.summary || getRecordSummary(record) }}</p>
-            </div>
-            <div class="record-actions">
-              <button type="button" aria-label="查看详情">↗</button>
-            </div>
-          </article>
-        </TransitionGroup>
-
-        <button
-          v-if="recentRecords.length > RECENT_LIMIT"
-          type="button"
-          class="record-toggle"
-          @click="recentExpanded = !recentExpanded"
-        >
-          {{ recentExpanded ? '收起' : `展开全部 ${recentRecords.length} 条` }}
-          <el-icon><ArrowUp v-if="recentExpanded" /><ArrowDown v-else /></el-icon>
-        </button>
-      </AsyncState>
-    </section>
-
     <el-dialog v-model="showCreateDialog" title="选择要新增的记录类型" width="500px" :before-close="handleCreateDialogClose">
       <div class="module-select-grid">
         <div v-for="module in enabledModules" :key="module.id" class="module-select-item" :class="{ selected: createDialogModule === module.moduleKey }" @click="createDialogModule = module.moduleKey">
@@ -227,13 +236,13 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useModuleStore } from '@/stores/module'
 import { recordApi, dashboardApi } from '@/api'
-import { AlarmClock, Clock, Sunny, ArrowLeft, ArrowUp, ArrowDown, Grid } from '@element-plus/icons-vue'
+import { Checked, AlarmClock, Clock, Sunny, ArrowLeft, ArrowUp, ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import dayjs from 'dayjs'
 import { formatDateTime, dayDiffFromToday } from '@/utils/date'
 import { getModuleIcon, getModuleColorClass } from '@/utils/module'
-import { useCountUp } from '@/composables/useCountUp'
-import AsyncState from '@/components/ui/AsyncState.vue'
+import EmptyIllustration from '@/components/ui/EmptyIllustration.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -241,15 +250,10 @@ const moduleStore = useModuleStore()
 
 // 响应式状态
 const todoList = ref<any[]>([])
-const remindList = ref<any[]>([])
+const expiringList = ref<any[]>([])
 const recentRecords = ref<any[]>([])
-const moduleStats = ref<any[]>([])
 const recentModuleFilter = ref('')
 const loading = ref(false)
-
-// 全景统计：总记录数走 count-up
-const totalCount = computed(() => moduleStats.value.reduce((sum, m) => sum + (m.count || 0), 0))
-const animatedTotalCount = useCountUp(totalCount, 900)
 
 // 最近记录初始展示条数，超出则折叠为「展开全部」
 const RECENT_LIMIT = 6
@@ -287,36 +291,7 @@ const greetingText = computed(() => {
 // 登录人昵称（优先昵称，其次用户名）
 const displayName = computed(() => authStore.user?.nickName || authStore.user?.username || '家人')
 
-// 今日行动：待办 + 到期/过期合并，按紧急度排序（已过期 > 今天 > 明天 > N 天后），再按创建时间
-const actionItems = computed(() => {
-  const todos = todoList.value.map((r) => ({ ...r, kind: 'todo' }))
-  const reminds = remindList.value.map((r) => ({ ...r, kind: 'remind' }))
-  return [...todos, ...reminds].sort((a, b) => actionRank(a) - actionRank(b) || dayjs(b.createdAt).diff(dayjs(a.createdAt)))
-})
-
-function actionRank(item: any): number {
-  if (item.kind === 'todo') return 10
-  const diff = dayDiffFromToday(item.remindDate)
-  if (diff === null) return 30
-  if (diff < 0) return 0 // 已过期最靠前
-  if (diff === 0) return 1
-  if (diff === 1) return 2
-  return 3
-}
-
-// 一句行动总结：N 件待办 · M 项临期/过期
-const focusSummary = computed(() => {
-  const todoCount = todoList.value.length
-  const remindCount = remindList.value.length
-  if (todoCount === 0 && remindCount === 0) return '今天没有要紧事，慢慢记就好'
-  const parts: string[] = []
-  if (todoCount > 0) parts.push(`${todoCount} 件待办`)
-  if (remindCount > 0) parts.push(`${remindCount} 项临期`)
-  return `今天 ${parts.join(' · ')}`
-})
-
 let clockTimer: ReturnType<typeof setInterval> | null = null
-let minuteAlignTimer: ReturnType<typeof setTimeout> | null = null
 
 function refreshNow() {
   now.value = dayjs()
@@ -324,12 +299,7 @@ function refreshNow() {
 
 onMounted(async () => {
   refreshNow()
-  // timeText 仅需 HH:mm：对齐到下一整分钟再按分钟刷新，避免每秒重渲染
-  const msToNextMinute = (60 - dayjs().second()) * 1000 - dayjs().millisecond()
-  minuteAlignTimer = setTimeout(() => {
-    refreshNow()
-    clockTimer = setInterval(refreshNow, 60000)
-  }, msToNextMinute)
+  clockTimer = setInterval(refreshNow, 1000)
 
   await moduleStore.fetchModules()
   await fetchDashboardData()
@@ -339,17 +309,15 @@ async function fetchDashboardData() {
   loading.value = true
   try {
     todoList.value = []
-    remindList.value = []
+    expiringList.value = []
     recentRecords.value = []
-    moduleStats.value = []
 
-    // 首页聚合接口：一次请求拿模块统计、待办、到期/过期、最近记录
+    // 首页聚合接口：一次请求拿待办、到期、最近记录
     const response = await dashboardApi.summary()
     const summary = response.data || {}
 
-    moduleStats.value = summary.modules || []
     todoList.value = summary.todos || []
-    remindList.value = [...(summary.overdue || []), ...(summary.expiring || [])]
+    expiringList.value = summary.expiring || []
     recentRecords.value = (summary.recent || []).map((record: any) => ({
       ...record,
       summary: getRecordSummary(record)
@@ -439,7 +407,6 @@ function confirmCreate() {
 
 onUnmounted(() => {
   if (clockTimer) clearInterval(clockTimer)
-  if (minuteAlignTimer) clearTimeout(minuteAlignTimer)
 })
 </script>
 
@@ -456,28 +423,6 @@ onUnmounted(() => {
 
 .welcome-block {
   padding: 10px 0 18px;
-}
-
-// 入场编排：数据 ready 后区块逐项淡入上移；reduced-motion 由全局规则中和为瞬时
-.block-enter {
-  opacity: 0;
-}
-
-.dashboard-page.is-ready .block-enter {
-  animation: block-enter $transition-entrance $ease-out forwards;
-  animation-delay: calc(var(--stagger-index, 0) * #{$stagger-step});
-}
-
-@keyframes block-enter {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .welcome-topline {
@@ -521,12 +466,6 @@ onUnmounted(() => {
     color: $text-tertiary;
     font-size: 15px;
   }
-
-  // 一句行动总结：用更高特异性覆盖上面的 p 默认色，无需 !important
-  p.focus-summary {
-    color: $primary-text;
-    font-weight: $font-weight-semibold;
-  }
 }
 
 .date-card {
@@ -566,88 +505,14 @@ onUnmounted(() => {
   gap: 20px;
 }
 
-.stats-strip {
+.upper-grid {
+  // 今日待办承载计数胶囊，横向空间需求更大，故比「即将到期」更宽
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
   margin-bottom: 20px;
-
-  // 统计条只占一行骨架，覆盖 AsyncState 默认列布局避免拉伸
-  :deep(.async-state) {
-    justify-content: flex-start;
-  }
-}
-
-.stats-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px 20px;
-  padding: 14px 18px;
-  background: $surface-warm;
-  border: 1px solid $border-color;
-  border-radius: 18px;
-}
-
-.stats-total {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  flex-shrink: 0;
-
-  .stats-total-value {
-    font-size: $text-display;
-    font-weight: $font-weight-bold;
-    line-height: 1;
-    color: $primary-text;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .stats-total-label {
-    font-size: $text-caption;
-    color: $text-tertiary;
-  }
-}
-
-.stats-capsules {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.stat-capsule {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: $text-label;
-  border: 1px solid transparent;
-
-  .capsule-icon {
-    font-size: $icon-size-sm;
-  }
-
-  .capsule-name {
-    color: inherit;
-    opacity: 0.85;
-  }
-
-  .capsule-count {
-    font-weight: $font-weight-bold;
-    font-variant-numeric: tabular-nums;
-  }
-
-  &.todo { background: rgba($module-todo, 0.1); color: $module-todo; }
-  &.drug { background: rgba($module-drug, 0.12); color: $success-text; }
-  &.note { background: rgba($module-note, 0.12); color: $module-note; }
-  &.idoc { background: rgba($module-idoc, 0.12); color: $module-idoc; }
 }
 
 .lower-grid {
   grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
-  margin-bottom: 20px;
 }
 
 .soft-card {
@@ -756,8 +621,7 @@ onUnmounted(() => {
   color: $text-placeholder;
   font-size: 13px;
   cursor: pointer;
-  transition: background-color $transition-base $ease-out, color $transition-base $ease-out,
-    border-color $transition-base $ease-out, transform $transition-base $ease-out;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 
   &:hover {
     background: $hover-bg;
@@ -768,6 +632,10 @@ onUnmounted(() => {
   &.collapsed {
     transform: rotate(180deg);
   }
+}
+
+.empty-figure {
+  margin-bottom: 18px;
 }
 
 .empty-state {
@@ -822,22 +690,11 @@ onUnmounted(() => {
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.55);
   cursor: pointer;
-  transition: background-color $transition-base $ease-out, border-color $transition-base $ease-out,
-    box-shadow $transition-base $ease-out;
+  transition: all 0.2s ease;
 
   &:hover {
     background: $card-bg;
     border-color: rgba($primary-color, 0.25);
-  }
-
-  &:active {
-    transform: scale(0.99);
-  }
-
-  &:focus-visible {
-    outline: none;
-    border-color: $primary-color;
-    box-shadow: 0 0 0 3px rgba($primary-color, 0.18);
   }
 }
 
@@ -898,19 +755,6 @@ onUnmounted(() => {
   &.danger {
     background: rgba($danger-color, 0.14);
     color: $danger-text;
-    // 已过期/今天到期：呼吸脉冲两下后停，提醒但不持续干扰
-    animation: badge-pulse $pulse-duration $ease-in-out 2;
-  }
-}
-
-@keyframes badge-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba($danger-color, 0.4);
-  }
-
-  50% {
-    box-shadow: 0 0 0 6px rgba($danger-color, 0);
   }
 }
 
@@ -949,8 +793,7 @@ onUnmounted(() => {
   color: $text-secondary;
   font-size: 13px;
   cursor: pointer;
-  transition: color $transition-base $ease-out, border-color $transition-base $ease-out,
-    background-color $transition-base $ease-out;
+  transition: all 0.2s ease;
 
   &:hover {
     color: $primary-text;
@@ -969,18 +812,11 @@ onUnmounted(() => {
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.52);
   cursor: pointer;
-  transition: background-color $transition-base $ease-out, box-shadow $transition-base $ease-out,
-    border-color $transition-base $ease-out;
+  transition: all 0.2s ease;
 
   &:hover {
     background: rgba(255, 255, 255, 0.8);
     box-shadow: 0 10px 18px rgba($text-primary, 0.04);
-  }
-
-  &:focus-visible {
-    outline: none;
-    border-color: $primary-color;
-    box-shadow: 0 0 0 3px rgba($primary-color, 0.18);
   }
 }
 
@@ -1048,7 +884,7 @@ onUnmounted(() => {
     color: $primary-text;
     cursor: pointer;
     opacity: 0;
-    transition: opacity $transition-base $ease-out, background-color $transition-base $ease-out;
+    transition: all 0.2s ease;
   }
 }
 
@@ -1078,21 +914,14 @@ onUnmounted(() => {
   background: $surface-warm;
   color: $text-primary;
   text-align: left;
+  transition: all 0.2s ease;
   cursor: pointer;
-  transition: border-color $transition-base $ease-out, background-color $transition-base $ease-out,
-    transform $transition-base $ease-out, box-shadow $transition-base $ease-out;
 
   &:hover {
     border-color: rgba($primary-color, 0.34);
     background: $surface-warm-soft;
     transform: translateY(-2px);
     box-shadow: $shadow-hover;
-  }
-
-  &:focus-visible {
-    outline: none;
-    border-color: $primary-color;
-    box-shadow: 0 0 0 3px rgba($primary-color, 0.18);
   }
 }
 
@@ -1165,7 +994,7 @@ onUnmounted(() => {
   border: 1px solid rgba($text-primary, 0.06);
   background: rgba(255, 255, 255, 0.6);
   cursor: pointer;
-  transition: border-color $transition-base $ease-out, background-color $transition-base $ease-out;
+  transition: all 0.2s ease;
 
   &:hover {
     border-color: rgba($primary-color, 0.34);
@@ -1192,28 +1021,8 @@ onUnmounted(() => {
   &.idoc { background: rgba($module-idoc, 0.08); color: $module-idoc; }
 }
 
-// 列表增删/重排过渡：enter/leave 淡入位移，move 平滑补位
-.list-fade-enter-active,
-.list-fade-leave-active {
-  transition: opacity $transition-base $ease-out, transform $transition-base $ease-out;
-}
-
-.list-fade-enter-from,
-.list-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-6px);
-}
-
-.list-fade-leave-active {
-  position: absolute;
-  width: calc(100% - 24px);
-}
-
-.list-fade-move {
-  transition: transform $transition-base $ease-out;
-}
-
 @media (max-width: 1023px) {
+  .upper-grid,
   .lower-grid {
     grid-template-columns: 1fr;
   }
@@ -1240,30 +1049,6 @@ onUnmounted(() => {
 
   .shortcut-grid {
     grid-template-columns: 1fr;
-  }
-}
-
-// 长辈模式：弱化装饰性动效，禁用脉冲与悬停位移（reduced-motion 由全局规则兜底）
-:global(body.elderly-mode) {
-  .expire-badge.danger {
-    animation: none;
-  }
-
-  .block-enter {
-    animation-duration: #{$transition-slow};
-  }
-
-  .shortcut-item:hover {
-    transform: none;
-  }
-}
-
-// 高对比度：危险状态不单靠颜色 + 动画，叠加静态加粗描边双通道表达
-:global(body.high-contrast) {
-  .expire-badge.danger {
-    animation: none;
-    border: 2px solid $danger-text;
-    font-weight: $font-weight-bold;
   }
 }
 </style>
