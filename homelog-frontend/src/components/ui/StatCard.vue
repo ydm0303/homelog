@@ -5,7 +5,7 @@
     </span>
 
     <div class="stat-body">
-      <span class="stat-value">{{ value }}</span>
+      <span class="stat-value">{{ animatedValue }}</span>
       <span class="stat-label">{{ label }}</span>
     </div>
 
@@ -14,22 +14,38 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { Component } from 'vue'
+import { useCountUp } from '@/composables/useCountUp'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     label: string
     value: string | number
     icon?: Component
     tone?: 'primary' | 'success' | 'warning' | 'info' | 'neutral'
     hint?: string
+    // 数字值滚动动画，仅对数值型 value 生效；关闭时原样透传（向后兼容）
+    animated?: boolean
+    duration?: number
   }>(),
   {
     icon: undefined,
     tone: 'primary',
-    hint: ''
+    hint: '',
+    animated: false,
+    duration: 800
   }
 )
+
+const isNumeric = computed(() => typeof props.value === 'number' && Number.isFinite(props.value))
+const countSource = computed(() => (isNumeric.value ? (props.value as number) : 0))
+const counted = useCountUp(countSource, props.duration)
+
+const animatedValue = computed(() => {
+  if (!props.animated || !isNumeric.value) return props.value
+  return counted.value
+})
 </script>
 
 <style lang="scss" scoped>

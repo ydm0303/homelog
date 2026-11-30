@@ -55,8 +55,8 @@ spring:
   mail:
     host: smtp.qq.com
     port: 465
-    username: your-qq@qq.com
-    password: your-16-char-auth-code
+    username: 1139738085@qq.com
+    password: oyfymlrqmkxsjeib
     protocol: smtp
     default-encoding: UTF-8
     properties:
@@ -113,7 +113,7 @@ homelog:
 
   remind:
     lead-days: "7,1,0"
-    from: your-qq@qq.com
+    from: 1139738085@qq.com
     cron: "0 0 8 * * ?"
 
   storage:
@@ -132,12 +132,11 @@ homelog:
     base-url: http://localhost:5173
 
 # ============================================================================
-# Web Push（VAPID）—— 占位测试值，部署前请用 `npx web-push generate-vapid-keys` 生成并替换。
-# 当前值为假密钥，仅保证本地能启动（PushService 会懒加载并在密钥非法时静默禁用推送）。
+# Web Push（VAPID）—— 本地真实密钥。生产环境请用环境变量 VAPID_* 注入并另行生成。
 # ============================================================================
 vapid:
-  public-key: BFn8Yk2PLACEHOLDERpublicKEYbase64urlP256UncompressedECPointReplaceMe1234567890abcdefghijk
-  private-key: REPLACE_ME_WITH_REAL_VAPID_PRIVATE_KEY_BASE64URL_01234
+  public-key: BLtkmuUx7AowAIMKdF4DtT9mx2fqGUy54NdGv6g4hPgg17eADMF7kDpYKRaffrVuO_wxCxOv695Pd-AOU9MuJn4
+  private-key: wRCXwVyuDVGOUhnJyBYReaQ-qWa6HQRgOtDorSb_MsY
   subject: mailto:local@homelog.test
 
 management:

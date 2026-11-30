@@ -240,6 +240,13 @@ public class RecordService {
                 .map(r -> toVO(r, moduleMap.get(r.getModuleId()), userNameMap, role))
                 .collect(Collectors.toList());
 
+        List<RecordVO> overdue = all.stream()
+                .filter(r -> r.getRemindDate() != null && r.getRemindDate().isBefore(today))
+                .sorted((a, b) -> a.getRemindDate().compareTo(b.getRemindDate()))
+                .limit(5)
+                .map(r -> toVO(r, moduleMap.get(r.getModuleId()), userNameMap, role))
+                .collect(Collectors.toList());
+
         List<RecordVO> recent = all.stream()
                 .sorted((a, b) -> compareCreatedAtDesc(a, b))
                 .limit(8)
@@ -250,6 +257,7 @@ public class RecordService {
         result.put("modules", moduleStats);
         result.put("todos", todos);
         result.put("expiring", expiring);
+        result.put("overdue", overdue);
         result.put("recent", recent);
         return result;
     }

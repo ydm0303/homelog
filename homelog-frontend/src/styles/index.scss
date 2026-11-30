@@ -53,6 +53,12 @@
   --duration-fast: #{$transition-fast};
   --duration-base: #{$transition-base};
   --duration-slow: #{$transition-slow};
+  --duration-entrance: #{$transition-entrance};
+
+  --ease-out: #{$ease-out};
+  --ease-in-out: #{$ease-in-out};
+  --ease-spring: #{$ease-spring};
+  --stagger-step: #{$stagger-step};
 }
 
 // ============================================================

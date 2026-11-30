@@ -171,3 +171,10 @@ $transition-fast: 150ms;
 $transition-base: 200ms;
 $transition-slow: 300ms;
 $ease-out: cubic-bezier(0, 0, 0.2, 1);
+$ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+$ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+// 入场编排：区块淡入 + 逐项交错延迟
+$transition-entrance: 300ms;
+$stagger-step: 60ms;
+// 危险徽章脉冲（呼吸）单周期
+$pulse-duration: 1600ms;

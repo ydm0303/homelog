@@ -1,5 +1,5 @@
 <template>
-  <div class="async-state" :style="{ minHeight }">
+  <div class="async-state" :class="{ 'has-content': !loading && !error && !empty }" :style="{ minHeight }">
     <div v-if="loading" class="async-skeleton" :aria-busy="true" aria-live="polite">
       <div
         v-for="index in rows"
@@ -75,6 +75,11 @@ const widths = ['100%', '82%', '91%', '76%', '88%', '68%']
   display: flex;
   flex-direction: column;
   justify-content: center;
+
+  // 内容态从顶部排布，避免 min-height 撑出的空白把列表上下居中
+  &.has-content {
+    justify-content: flex-start;
+  }
 }
 
 .async-skeleton {

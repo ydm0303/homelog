@@ -147,6 +147,7 @@ import { User, Message, Lock, UserFilled } from '@element-plus/icons-vue'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 import { getFriendlyAuthErrorMessage } from '@/api'
+import { resolveSafeRedirect } from '@/utils/redirect'
 
 const router = useRouter()
 const route = useRoute()
@@ -208,7 +209,7 @@ const registerRules = {
 
 onMounted(() => {
   if (authStore.isLoggedIn) {
-    router.push(route.query.redirect as string || '/')
+    router.replace(resolveSafeRedirect(route.query.redirect))
   }
 })
 
@@ -227,7 +228,7 @@ async function handleRegister() {
         nickName: registerForm.nickName
       })
       ElMessage.success('注册成功，欢迎使用家记！')
-      router.push(route.query.redirect as string || '/')
+      router.replace(resolveSafeRedirect(route.query.redirect))
     } catch (error: any) {
       ElMessage.error(getFriendlyAuthErrorMessage(error, '注册失败，请稍后重试'))
     } finally {
