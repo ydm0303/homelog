@@ -6,6 +6,7 @@ import com.homelog.entity.Field;
 import com.homelog.entity.Module;
 import com.homelog.entity.Record;
 import com.homelog.entity.SpaceMember;
+import com.homelog.entity.TodoRecord;
 import com.homelog.entity.User;
 import com.homelog.mapper.FieldMapper;
 import com.homelog.mapper.ModuleMapper;
@@ -222,26 +223,29 @@ public class RecordService {
         List<RecordVO> todos = all.stream()
                 .filter(r -> {
                     Module m = moduleMap.get(r.getModuleId());
-                    if (m == null || !"todo".equals(m.getModuleKey())) return false;
-                    Map<String, Object> data = parseJson(r.getDataJson());
-                    return !Boolean.TRUE.equals(data.get("checked"));
+                    if (m == null || !TodoRecord.isTodo(m.getModuleKey())) return false;
+                    return !TodoRecord.isDone(parseJson(r.getDataJson()));
                 })
                 .sorted((a, b) -> compareCreatedAtDesc(a, b))
                 .limit(5)
                 .map(r -> toVO(r, moduleMap.get(r.getModuleId()), userNameMap, role))
                 .collect(Collectors.toList());
 
+        // 已完成的待办不再算「到期」：它的 remind_date 仍在库里，不排掉就会一直挂在到期区
         List<RecordVO> expiring = all.stream()
                 .filter(r -> r.getRemindDate() != null
                         && !r.getRemindDate().isBefore(today)
-                        && !r.getRemindDate().isAfter(deadline))
+                        && !r.getRemindDate().isAfter(deadline)
+                        && !isCompletedTodo(moduleMap.get(r.getModuleId()), r))
                 .sorted((a, b) -> a.getRemindDate().compareTo(b.getRemindDate()))
                 .limit(5)
                 .map(r -> toVO(r, moduleMap.get(r.getModuleId()), userNameMap, role))
                 .collect(Collectors.toList());
 
         List<RecordVO> overdue = all.stream()
-                .filter(r -> r.getRemindDate() != null && r.getRemindDate().isBefore(today))
+                .filter(r -> r.getRemindDate() != null
+                        && r.getRemindDate().isBefore(today)
+                        && !isCompletedTodo(moduleMap.get(r.getModuleId()), r))
                 .sorted((a, b) -> a.getRemindDate().compareTo(b.getRemindDate()))
                 .limit(5)
                 .map(r -> toVO(r, moduleMap.get(r.getModuleId()), userNameMap, role))
@@ -260,6 +264,16 @@ public class RecordService {
         result.put("overdue", overdue);
         result.put("recent", recent);
         return result;
+    }
+
+    /**
+     * 待办是否已完成（非待办模块恒为 false）。到期类列表用它排除已完成的待办。
+     */
+    private boolean isCompletedTodo(Module module, Record record) {
+        if (module == null || !TodoRecord.isTodo(module.getModuleKey())) {
+            return false;
+        }
+        return TodoRecord.isDone(parseJson(record.getDataJson()));
     }
 
     private int compareCreatedAtDesc(Record a, Record b) {

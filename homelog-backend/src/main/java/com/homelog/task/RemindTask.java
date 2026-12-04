@@ -5,6 +5,7 @@ import com.homelog.entity.Module;
 import com.homelog.entity.Record;
 import com.homelog.entity.Space;
 import com.homelog.entity.SpaceMember;
+import com.homelog.entity.TodoRecord;
 import com.homelog.entity.User;
 import com.homelog.mapper.MessageMapper;
 import com.homelog.mapper.ModuleMapper;
@@ -12,6 +13,7 @@ import com.homelog.mapper.RecordMapper;
 import com.homelog.mapper.SpaceMapper;
 import com.homelog.mapper.SpaceMemberMapper;
 import com.homelog.mapper.UserMapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.homelog.security.Role;
 import com.homelog.security.SpaceMembershipReader;
 import com.homelog.service.MailService;
@@ -28,6 +30,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +56,9 @@ public class RemindTask {
     private final ModuleMapper moduleMapper;
     private final MailService mailService;
     private final PushService pushService;
+
+    /** 只用于读 data_json 里的完成态；解析失败按「未完成」处理，不影响提醒主流程 */
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${homelog.remind.lead-days:7,1,0}")
     private String leadDaysStr;
@@ -264,6 +270,13 @@ public class RemindTask {
         String moduleKey = module != null && module.getModuleKey() != null
                 ? module.getModuleKey() : MODULE_KEY_UNKNOWN;
 
+        // 已完成的待办不再提醒：它的 remind_date 仍留在库里（保留日期是为了撤销完成时提醒自动恢复），
+        // 而到期查询只看这一列，不在此处排掉就会一直催一条已经做完的事。
+        if (TodoRecord.isTodo(moduleKey) && TodoRecord.isDone(parseDataJson(record.getDataJson()))) {
+            log.info("跳过已完成的待办提醒：记录ID={}，提前天数={}", record.getId(), leadDays);
+            return;
+        }
+
         String title = record.getTitle() != null ? record.getTitle() : "未命名记录";
         log.info("正在处理到期记录：记录ID={}，标题={}，提前天数={}", record.getId(), title, leadDays);
 
@@ -404,5 +417,18 @@ public class RemindTask {
             base = base.substring(0, base.length() - 1);
         }
         return base + path;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> parseDataJson(String json) {
+        if (json == null || json.trim().isEmpty()) {
+            return new HashMap<>();
+        }
+        try {
+            return objectMapper.readValue(json, Map.class);
+        } catch (Exception e) {
+            log.warn("解析 data_json 失败，按未完成处理: {}", e.getMessage());
+            return new HashMap<>();
+        }
     }
 }
