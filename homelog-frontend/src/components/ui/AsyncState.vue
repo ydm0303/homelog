@@ -1,5 +1,5 @@
 <template>
-  <div class="async-state" :style="{ minHeight }">
+  <div class="async-state" :class="{ 'has-content': !loading && !error && !empty }" :style="{ minHeight }">
     <div v-if="loading" class="async-skeleton" :aria-busy="true" aria-live="polite">
       <div
         v-for="index in rows"
@@ -29,6 +29,10 @@
     >
       <template v-if="$slots['empty-actions']" #actions>
         <slot name="empty-actions" />
+      </template>
+      <!-- 插画型空态：由调用方决定图形，转发给 EmptyState 的 #figure -->
+      <template v-if="$slots.figure" #figure>
+        <slot name="figure" />
       </template>
     </EmptyState>
 
@@ -75,18 +79,23 @@ const widths = ['100%', '82%', '91%', '76%', '88%', '68%']
   display: flex;
   flex-direction: column;
   justify-content: center;
+
+  // 内容态从顶部排布，避免 min-height 撑出的空白把列表上下居中
+  &.has-content {
+    justify-content: flex-start;
+  }
 }
 
 .async-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 24px 20px;
+  gap: $spacing-md-soft;
+  padding: $spacing-lg $spacing-lg-soft;
 }
 
 .skeleton-row {
-  height: 14px;
-  border-radius: 6px;
+  height: $text-body;
+  border-radius: $border-radius-base;
   background: linear-gradient(
     90deg,
     $border-color-light 25%,

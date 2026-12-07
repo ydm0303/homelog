@@ -70,6 +70,7 @@ import { User, Lock } from '@element-plus/icons-vue'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 import { getFriendlyAuthErrorMessage } from '@/api'
+import { resolveSafeRedirect } from '@/utils/redirect'
 
 const router = useRouter()
 const route = useRoute()
@@ -96,7 +97,7 @@ const loginRules = {
 
 onMounted(() => {
   if (authStore.isLoggedIn) {
-    router.push(route.query.redirect as string || '/')
+    router.replace(resolveSafeRedirect(route.query.redirect))
   }
 })
 
@@ -110,7 +111,7 @@ async function handleLogin() {
     try {
       await authStore.login(loginForm.username, loginForm.password)
       ElMessage.success('登录成功')
-      router.push(route.query.redirect as string || '/')
+      router.replace(resolveSafeRedirect(route.query.redirect))
     } catch (error: any) {
       ElMessage.error(getFriendlyAuthErrorMessage(error, '登录失败，请检查用户名和密码'))
     } finally {

@@ -1,41 +1,131 @@
 <template>
-  <div class="login-page">
-    <div class="login-shell">
+  <div class="auth-page">
+    <div class="auth-shell">
       <aside class="brand-panel">
-        <div class="brand-header">
+        <div class="scene" aria-hidden="true">
+          <svg viewBox="0 0 480 360" preserveAspectRatio="xMidYMax meet" class="scene-svg">
+            <defs>
+              <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--sky-top)" />
+                <stop offset="100%" stop-color="var(--sky-bottom)" />
+              </linearGradient>
+              <radialGradient id="sunG" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="var(--sun-core)" />
+                <stop offset="65%" stop-color="var(--sun-glow)" />
+                <stop offset="100%" stop-color="var(--sun-glow)" stop-opacity="0" />
+              </radialGradient>
+              <linearGradient id="hillFar" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--hill-far)" />
+                <stop offset="100%" stop-color="var(--hill-near)" />
+              </linearGradient>
+              <linearGradient id="roofG" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--roof)" />
+                <stop offset="100%" stop-color="var(--wall)" />
+              </linearGradient>
+              <linearGradient id="wallG" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--wall)" />
+                <stop offset="100%" stop-color="var(--roof)" />
+              </linearGradient>
+              <radialGradient id="winG" cx="50%" cy="40%" r="60%">
+                <stop offset="0%" stop-color="var(--win-glow)" />
+                <stop offset="100%" stop-color="var(--win-warm)" />
+              </radialGradient>
+              <linearGradient id="canopyG" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--tree-canopy)" />
+                <stop offset="100%" stop-color="var(--trunk)" />
+              </linearGradient>
+            </defs>
+
+            <circle class="sun" cx="378" cy="92" r="46" fill="url(#sunG)" />
+
+            <g class="cloud cloud-1">
+              <ellipse cx="120" cy="78" rx="34" ry="15" fill="var(--cloud)" />
+              <ellipse cx="148" cy="70" rx="24" ry="17" fill="var(--cloud)" />
+              <ellipse cx="98" cy="72" rx="20" ry="14" fill="var(--cloud)" />
+            </g>
+            <g class="cloud cloud-2">
+              <ellipse cx="300" cy="120" rx="26" ry="11" fill="var(--cloud)" />
+              <ellipse cx="320" cy="114" rx="18" ry="13" fill="var(--cloud)" />
+            </g>
+
+            <path class="bird bird-1" d="M150 110 q7 -7 14 0 q7 -7 14 0" fill="none" stroke="var(--bird)" stroke-width="2.4" stroke-linecap="round" />
+            <path class="bird bird-2" d="M205 96 q6 -6 12 0 q6 -6 12 0" fill="none" stroke="var(--bird)" stroke-width="2.2" stroke-linecap="round" />
+
+            <!-- 远山（半透明，与暖背景融合） -->
+            <path class="hill" d="M0 258 C 90 224 170 242 250 234 C 330 226 410 246 480 232 L480 360 L0 360 Z" fill="url(#hillFar)" opacity="0.5" />
+
+            <!-- 村舍群（主屋 + 两间小屋） -->
+            <g class="village">
+              <!-- 左小屋 -->
+              <g class="cottage">
+                <path d="M118 250 q30 -34 60 0 z" fill="url(#roofG)" />
+                <rect x="124" y="248" width="48" height="44" rx="6" fill="url(#wallG)" />
+                <rect class="win win-sm" x="140" y="262" width="16" height="16" rx="3" fill="url(#winG)" />
+              </g>
+              <!-- 右小屋 -->
+              <g class="cottage cottage-r">
+                <path d="M300 256 q28 -30 56 0 z" fill="url(#roofG)" />
+                <rect x="306" y="254" width="44" height="40" rx="6" fill="url(#wallG)" />
+                <rect class="win win-sm" x="320" y="266" width="14" height="14" rx="3" fill="url(#winG)" />
+              </g>
+              <!-- 主屋 -->
+              <g class="main-house">
+                <rect class="chimney" x="262" y="176" width="14" height="40" rx="3" fill="url(#roofG)" />
+                <path d="M186 222 q64 -64 128 0 z" fill="url(#roofG)" />
+                <rect x="196" y="218" width="108" height="76" rx="8" fill="url(#wallG)" />
+                <circle class="win win-l" cx="224" cy="248" r="11" fill="url(#winG)" />
+                <circle class="win win-r" cx="276" cy="248" r="11" fill="url(#winG)" />
+                <path d="M238 294 v-26 a12 12 0 0 1 24 0 v26 z" fill="url(#roofG)" />
+              </g>
+              <!-- 炊烟 -->
+              <g class="smoke">
+                <circle class="puff puff-1" cx="269" cy="170" r="6" fill="var(--smoke)" />
+                <circle class="puff puff-2" cx="269" cy="170" r="6" fill="var(--smoke)" />
+                <circle class="puff puff-3" cx="269" cy="170" r="6" fill="var(--smoke)" />
+              </g>
+            </g>
+
+            <!-- 近景草坡（半透明，柔化下缘） -->
+            <path class="hill hill-near" d="M0 312 C 120 292 210 304 310 300 C 390 297 445 310 480 305 L480 360 L0 360 Z" fill="url(#hillFar)" opacity="0.42" />
+
+            <!-- 树 -->
+            <g class="tree tree-l">
+              <rect x="74" y="276" width="9" height="34" rx="4" fill="var(--trunk)" />
+              <circle cx="78" cy="262" r="26" fill="url(#canopyG)" />
+              <circle cx="64" cy="274" r="16" fill="url(#canopyG)" />
+              <circle cx="94" cy="274" r="15" fill="url(#canopyG)" />
+            </g>
+            <g class="tree tree-r">
+              <rect x="396" y="282" width="8" height="30" rx="4" fill="var(--trunk)" />
+              <circle cx="400" cy="270" r="22" fill="url(#canopyG)" />
+              <circle cx="388" cy="280" r="13" fill="url(#canopyG)" />
+              <circle cx="412" cy="280" r="12" fill="url(#canopyG)" />
+            </g>
+          </svg>
+        </div>
+
+        <div class="brand-top">
           <div class="logo-mark">
-            <el-icon class="brand-icon"><House /></el-icon>
+            <el-icon class="logo-icon"><House /></el-icon>
             <span>家记</span>
           </div>
+          <p class="eyebrow">把日子，认真收好</p>
         </div>
 
         <div class="brand-copy">
-          <p class="eyebrow">把日子，认真收好</p>
-          <h1>家里的事，都记在这里</h1>
+          <h1>家里的事，<br />都记在这里</h1>
           <p class="description">
             日常的点滴、重要的计划，还有那些值得珍藏的小事，都有一个温暖的归处。
           </p>
         </div>
 
-        <div class="illustration" aria-hidden="true">
-          <div class="house-scene"></div>
-          <div class="plant plant-left"></div>
-          <div class="plant plant-right"></div>
-          <div class="todo-bubble todo-bubble-one">待办</div>
-          <div class="todo-bubble todo-bubble-two">清单</div>
-        </div>
-
-        <div class="brand-foot">只属于你和家人的私密空间</div>
+        <div class="brand-foot">只属于你和家人的私密空间 · 记录仅对你可见</div>
       </aside>
 
       <main class="login-panel">
-        <div class="login-card">
-          <div class="brand-mini">
-            <el-icon><House /></el-icon>
-            <span>家记</span>
-          </div>
+        <section class="card-body">
           <slot />
-        </div>
+        </section>
       </main>
     </div>
   </div>
@@ -49,45 +139,172 @@ import { House } from '@element-plus/icons-vue'
 @use '@/styles/variables' as *;
 @use '@/styles/decorations' as *;
 
-.login-page {
+.auth-page {
+  position: relative;
   width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 32px 24px;
+  padding: $spacing-xl $spacing-lg;
   background: $gradient-login-bg;
+  overflow-x: hidden;
 }
 
-.login-shell {
+.auth-shell {
+  position: relative;
+  z-index: $z-index-sidebar;
   width: 100%;
-  max-width: 1180px;
+  max-width: 1120px;
   min-width: 0;
-  min-height: 760px;
+  min-height: 680px;
   display: flex;
-  background: rgba(255, 255, 255, 0.7);
-  border: 1px solid rgba($primary-color, 0.12);
+  background: rgba($card-bg, 0.72);
+  border: 1px solid $primary-soft-border;
   border-radius: $border-radius-xl;
-  box-shadow: 0 24px 56px rgba(80, 50, 30, 0.12);
+  box-shadow: $shadow-book;
+  backdrop-filter: blur(18px);
   overflow: hidden;
-  backdrop-filter: blur(6px);
+  animation: shell-rise $transition-slow $ease-out both;
 }
 
 .brand-panel {
   position: relative;
-  flex: 1.2;
+  flex: 1.15;
   min-width: 0;
-  padding: 54px 52px 34px;
-  background: $gradient-brand-panel;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  gap: $spacing-xl;
+  padding: 56px 54px 40px;
+  background: $gradient-brand-panel;
+  border-right: 1px solid rgba($primary-color, 0.08);
+  overflow: hidden;
 }
 
-.brand-header {
-  display: flex;
-  align-items: center;
+// 「家」场景动画：放在面板底部，避开上方 logo / 文案
+.scene {
+  // SVG 渐变停止色（来自 token，模板内用 var() 读取）
+  --sky-top: #{$scene-sky-top};
+  --sky-bottom: #{$scene-sky-bottom};
+  --sun-core: #{$scene-sun-core};
+  --sun-glow: #{$scene-sun-glow};
+  --hill-far: #{$scene-hill-far};
+  --hill-near: #{$scene-hill-near};
+  --tree-canopy: #{$scene-tree-canopy};
+  --trunk: #{$scene-trunk};
+  --roof: #{$scene-roof};
+  --wall: #{$scene-wall};
+  --win-glow: #{$scene-window-glow};
+  --win-warm: #{$scene-window-warm};
+  --smoke: #{$scene-smoke};
+  --cloud: #{$scene-cloud};
+  --bird: #{$scene-bird};
+
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 48%;
+  pointer-events: none;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, $text-primary 26%, $text-primary 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, $text-primary 26%, $text-primary 100%);
+}
+
+.scene-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sun {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sun-breathe 7s ease-in-out infinite;
+}
+
+.cloud {
+  animation: cloud-drift 30s linear infinite;
+}
+
+.cloud-2 {
+  animation-duration: 42s;
+  animation-delay: -16s;
+}
+
+.bird {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bird-flap 1.4s ease-in-out infinite, bird-glide 16s linear infinite;
+}
+
+.bird-2 {
+  animation-delay: 0s, -7s;
+}
+
+.village {
+  animation: house-rise $transition-slow $ease-out both;
+  animation-delay: 120ms;
+}
+
+.main-house,
+.cottage {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: breathe 9s ease-in-out infinite;
+}
+
+.cottage-r {
+  animation-delay: -3s;
+}
+
+.win {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: window-glow 5s ease-in-out infinite;
+}
+
+.win-r {
+  animation-delay: -2.5s;
+}
+
+.win-sm {
+  animation-delay: -1.2s;
+}
+
+.chimney {
+  transform-box: fill-box;
+}
+
+.puff {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: smoke-rise 6s ease-out infinite;
+}
+
+.puff-2 {
+  animation-delay: 2s;
+}
+
+.puff-3 {
+  animation-delay: 4s;
+}
+
+.tree {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: sway 7s ease-in-out infinite;
+}
+
+.tree-r {
+  animation-delay: -3.5s;
+}
+
+.brand-top {
+  position: relative;
 }
 
 .logo-mark {
@@ -100,181 +317,189 @@ import { House } from '@element-plus/icons-vue'
   letter-spacing: 0.04em;
 }
 
-.brand-icon {
+.logo-icon {
   font-size: $icon-size-xl;
 }
 
-.brand-copy {
-  max-width: 560px;
-  padding-top: 18px;
-}
-
 .eyebrow {
-  margin: 0 0 12px;
+  margin: 14px 0 0;
   color: $primary-text;
   font-size: $text-label;
-  font-weight: $font-weight-bold;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-}
-
-.brand-copy h1 {
-  margin: 0;
-  color: $text-primary;
-  font-size: $text-display;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  font-weight: $font-weight-bold;
-}
-
-.description {
-  margin: 18px 0 0;
-  max-width: 560px;
-  color: rgba($text-primary, 0.75);
-  font-size: $text-body;
-  line-height: 1.8;
-}
-
-.illustration {
-  position: relative;
-  width: 100%;
-  max-width: 540px;
-  height: 240px;
-  margin-top: 32px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.34));
-  border: 1px solid rgba($primary-color, 0.08);
-  border-radius: $border-radius-xl;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
-}
-
-.house-scene {
-  position: absolute;
-  left: 50%;
-  bottom: 22px;
-  width: 200px;
-  height: 120px;
-  transform: translateX(-50%);
-  background: $gradient-house;
-  border-radius: 22px 22px 18px 18px;
-  box-shadow: 0 18px 24px $illustration-house-shadow;
-}
-
-.house-scene::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: -56px;
-  width: 160px;
-  height: 86px;
-  transform: translateX(-50%);
-  background: $gradient-house-roof;
-  clip-path: polygon(50% 0, 100% 42%, 100% 100%, 0 100%, 0 42%);
-  border-radius: 12px 12px 0 0;
-}
-
-.house-scene::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: 16px;
-  width: 118px;
-  height: 54px;
-  transform: translateX(-50%);
-  background: rgba(255, 255, 255, 0.32);
-  border-radius: $border-radius-lg;
-}
-
-.plant {
-  position: absolute;
-  bottom: 18px;
-  width: 56px;
-  height: 96px;
-  border-radius: 26px 26px 12px 12px;
-  background: $gradient-plant;
-  box-shadow: inset 0 0 0 6px rgba(255, 255, 255, 0.34);
-}
-
-.plant::before,
-.plant::after {
-  content: '';
-  position: absolute;
-  bottom: 45px;
-  width: 18px;
-  height: 54px;
-  background: $gradient-leaf;
-  border-radius: 14px;
-}
-
-.plant::before {
-  left: 8px;
-  transform: rotate(-18deg);
-}
-
-.plant::after {
-  right: 8px;
-  transform: rotate(18deg);
-}
-
-.plant-left {
-  left: 92px;
-}
-
-.plant-right {
-  right: 92px;
-}
-
-.todo-bubble {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 86px;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba($primary-color, 0.1);
-  color: $primary-text;
-  box-shadow: 0 14px 22px rgba($text-primary, 0.08);
-  font-size: $text-caption;
   font-weight: $font-weight-semibold;
+  letter-spacing: 0.18em;
 }
 
-.todo-bubble-one {
-  top: 26px;
-  right: 78px;
-}
+.brand-copy {
+  position: relative;
+  max-width: 480px;
 
-.todo-bubble-two {
-  left: 72px;
-  bottom: 18px;
+  h1 {
+    margin: 0;
+    color: $text-primary;
+    font-size: $text-display;
+    line-height: 1.25;
+    font-weight: $font-weight-bold;
+    letter-spacing: -0.01em;
+  }
+
+  .description {
+    margin: 20px 0 0;
+    max-width: 440px;
+    color: rgba($text-primary, 0.7);
+    font-size: $text-body;
+    line-height: 1.9;
+  }
 }
 
 .brand-foot {
-  margin-top: 20px;
-  color: rgba($text-primary, 0.7);
+  position: relative;
+  color: rgba($text-primary, 0.6);
   font-size: $text-caption;
   letter-spacing: 0.04em;
 }
 
 .login-panel {
-  flex: 0.92;
+  flex: 0.95;
   min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 42px 36px;
-  background: rgba(255, 255, 255, 0.62);
+  padding: 52px 48px;
+  background: rgba($card-bg, 0.4);
 }
 
-.login-card {
+.card-body {
   width: 100%;
-  max-width: 430px;
-  background: $card-bg;
-  border: 1px solid rgba($text-primary, 0.04);
-  border-radius: $border-radius-xl;
-  padding: 32px 28px 24px;
-  box-shadow: 0 16px 36px rgba(80, 50, 30, 0.1);
+  max-width: 380px;
+  animation: card-rise $transition-slow $ease-out both;
+  animation-delay: 60ms;
+}
+
+@keyframes shell-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sun-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes cloud-drift {
+  from {
+    transform: translateX(-30px);
+  }
+  to {
+    transform: translateX(120px);
+  }
+}
+
+@keyframes house-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes window-glow {
+  0%,
+  100% {
+    opacity: 0.78;
+    filter: brightness(0.94);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.08);
+  }
+}
+
+@keyframes smoke-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5);
+  }
+  25% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-16px, -54px) scale(1.7);
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.012);
+  }
+}
+
+@keyframes bird-flap {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.55);
+  }
+}
+
+@keyframes bird-glide {
+  0% {
+    opacity: 0;
+    translate: -20px 12px;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    translate: 230px -34px;
+  }
+}
+
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-1.6deg);
+  }
+  50% {
+    transform: rotate(1.6deg);
+  }
 }
 
 // 迷你品牌标识仅在窄屏（brand-panel 隐藏后）显示
@@ -283,86 +508,39 @@ import { House } from '@element-plus/icons-vue'
 }
 
 @media (max-width: 1023px) {
-  .login-page {
-    padding: 20px 16px;
+  .auth-page {
+    padding: $spacing-lg $spacing-md;
   }
 
-  .login-shell {
+  .auth-shell {
     min-height: auto;
-    flex-direction: column;
-    border-radius: $border-radius-xl;
-  }
-
-  .brand-panel {
-    min-height: 360px;
-    padding: 32px 24px 24px;
-  }
-
-  .login-panel {
-    padding: 24px 20px 30px;
-  }
-}
-
-@media (max-width: 639px) {
-  .login-page {
-    // standalone 模式下 Safari 不把视口顶计入刘海，需自行预留状态栏安全区
-    padding: calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
-    align-items: flex-start;
-    overflow-y: auto;
-  }
-
-  .login-shell {
-    border-radius: $border-radius-xl;
+    max-width: 520px;
   }
 
   .brand-panel {
     display: none;
   }
 
-  .logo-mark {
-    font-size: $text-heading;
+  .login-panel {
+    background: transparent;
+    padding: 44px 32px;
+  }
+}
+
+@media (max-width: 639px) {
+  .auth-page {
+    padding: calc(14px + env(safe-area-inset-top)) $spacing-sm calc(14px + env(safe-area-inset-bottom));
+    align-items: flex-start;
+    overflow-y: auto;
   }
 
-  .brand-copy h1 {
-    font-size: $text-heading;
+  .auth-shell {
+    border-radius: $border-radius-lg;
+    box-shadow: $shadow-lg;
   }
 
-  .description {
-    font-size: $text-label;
-  }
-
-  .illustration {
-    height: 180px;
-  }
-
-  .plant-left {
-    left: 36px;
-  }
-
-  .plant-right {
-    right: 36px;
-  }
-
-  .house-scene {
-    width: 160px;
-    height: 96px;
-  }
-
-  .login-card {
-    padding: 24px 18px 20px;
-    border-radius: $border-radius-xl;
-
-    .brand-mini {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      margin-bottom: 18px;
-      color: $primary-color;
-      font-size: $text-title;
-      font-weight: $font-weight-bold;
-      letter-spacing: 0.04em;
-    }
+  .login-panel {
+    padding: 34px 22px;
   }
 }
 </style>
@@ -370,19 +548,19 @@ import { House } from '@element-plus/icons-vue'
 <style lang="scss">
 @use '@/styles/variables' as *;
 
-// 表单样式（slot 内容渲染于子组件，需全局作用域，限定在 .login-card 下）
-.login-card {
+// 表单样式（slot 内容渲染于子组件，需全局作用域，限定在 .card-body 下）
+.card-body {
   .form-header {
     text-align: left;
-    margin-bottom: 28px;
+    margin-bottom: $spacing-lg;
 
     h2 {
       margin: 0;
       color: $text-primary;
       font-size: $text-heading;
-      line-height: 1.2;
+      line-height: 1.25;
       font-weight: $font-weight-bold;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.01em;
     }
 
     p {
@@ -511,7 +689,7 @@ import { House } from '@element-plus/icons-vue'
 }
 
 @media (max-width: 639px) {
-  .login-card {
+  .card-body {
     .form-header h2 {
       font-size: $text-title;
     }

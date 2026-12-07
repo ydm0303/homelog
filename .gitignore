@@ -6,7 +6,6 @@
 # ---------------------------------------------------------
 # 后端 · Spring Boot / Maven
 # ---------------------------------------------------------
-*/target/
 target/
 *.class
 *.jar
@@ -21,10 +20,16 @@ node_modules/
 dist/
 dist-ssr/
 dev-dist/
+.vite/
+coverage/
 *.local
+*.tsbuildinfo
+vite.config.ts.timestamp-*.mjs
+.eslintcache
 .env
 .env.local
 .env.*.local
+!.env.example
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -72,8 +77,18 @@ tmp/
 # ---------------------------------------------------------
 application-local.yml
 application-local.yaml
+application-dev.yml
+application-dev.yaml
 application-prod.yml
+application-prod.yaml
 *.pem
 *.p12
 *.jks
 *.keystore
+
+# ---------------------------------------------------------
+# Claude Code · 本地设置（agents 定义保留提交）
+# ---------------------------------------------------------
+.claude/settings.local.json
+.claude/todos/
+.claude/shell-snapshots/
