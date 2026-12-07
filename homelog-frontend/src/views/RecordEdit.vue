@@ -172,6 +172,9 @@ const visibleFields = computed(() => {
     ? allFields.value
     : allFields.value.filter((f: any) => f.isPrivate !== 1)
 
+  // 待办模块：checked 由列表复选框/详情按钮控制，不在编辑表单中展示
+  if (moduleKey === 'todo') return fields.filter((f: any) => f.fieldKey !== 'title' && f.fieldKey !== 'checked')
+
   if (!hasTitleField.value) return fields
   return fields.filter((f: any) => f.fieldKey !== 'title')
 })
@@ -250,6 +253,11 @@ function initDefaultValues() {
     if (!formData.value.dataJson.expire_date) {
       formData.value.dataJson.expire_date = dayjs().add(2, 'year').format('YYYY-MM-DD')
     }
+  }
+
+  // 待办模块：确保 checked 有默认值（旧空间 jj_field 可能无此字段）
+  if (moduleKey === 'todo' && formData.value.dataJson.checked === undefined) {
+    formData.value.dataJson.checked = false
   }
 }
 

@@ -64,6 +64,16 @@
         />
       </div>
 
+
+      <!-- 待办专属：完成状态快捷筛选 tab -->
+      <div v-if="isTodoModule" class="todo-tabs">
+        <el-segmented
+          v-model="todoFilter"
+          :options="todoFilterOptions"
+          class="todo-filter-tabs"
+        />
+      </div>
+
       <!-- 高级筛选 -->
       <el-collapse-transition>
         <div v-show="showAdvancedFilter" class="advanced-filter">
@@ -110,7 +120,15 @@
             @keyup.enter="goToDetail(record)"
           >
             <div class="mobile-record-top">
-              <span class="mobile-record-title">{{ record.title || getDisplayValue(record) }}</span>
+              <el-checkbox
+                v-if="isTodoModule"
+                :model-value="record.dataJson?.checked === true"
+                :disabled="!canEdit(record)"
+                class="mobile-check"
+                @click.stop
+                @change="(val: any) => toggleChecked(record, val === true)"
+              />
+              <span class="mobile-record-title" :class="{ 'title-done': isTodoModule && record.dataJson?.checked === true }">{{ record.title || getDisplayValue(record) }}</span>
               <span
                 v-if="record.remindDate"
                 class="remind-tag"
@@ -150,6 +168,17 @@
           :row-class-name="getRowClass"
           @row-click="goToDetail"
         >
+          <el-table-column v-if="isTodoModule" label="" width="48" align="center">
+            <template #default="scope">
+              <el-checkbox
+                :model-value="scope.row.dataJson?.checked === true"
+                :disabled="!canEdit(scope.row)"
+                @click.stop
+                @change="(val: any) => toggleChecked(scope.row, val === true)"
+              />
+            </template>
+          </el-table-column>
+
           <el-table-column :label="isDrugModule ? '药品名' : '记录'" min-width="260">
             <template #default="scope">
               <div class="record-cell">
@@ -396,8 +425,8 @@
         </EmptyState>
       </div>
 
-      <!-- 分页（药品模块拉全量，无需分页） -->
-      <div class="pagination" v-if="!isDrugModule && total > pageSize">
+      <!-- 分页（药品/待办模块拉全量，无需分页） -->
+      <div class="pagination" v-if="!isDrugModule && !isTodoModule && total > pageSize">
         <el-pagination
           :current-page="page"
           :page-size="pageSize"
@@ -459,6 +488,7 @@ const filterDateRange = ref<[string, string] | null>(null)
 const filterCreator = ref('')
 const showPrivateOnly = ref(false)
 const expiryFilter = ref<'all' | 'expired' | 'soon' | 'normal'>('all')
+const todoFilter = ref<'all' | 'open' | 'done'>('all')
 const allTags = ref<string[]>([])
 
 const currentModule = computed(() => moduleStore.getModuleByKey(currentModuleKey.value))
@@ -466,9 +496,28 @@ const currentModuleName = computed(() => currentModule.value?.name || '')
 const currentModuleId = computed(() => currentModule.value?.id)
 const fields = computed(() => currentModule.value?.fields || [])
 const isDrugModule = computed(() => currentModuleKey.value === 'drug')
+const isTodoModule = computed(() => currentModuleKey.value === 'todo')
 
 // 药品模块：按有效期升序（最早过期在前）+ 客户端过期状态筛选（数据量小，前端排序即可）
+// 待办模块：按完成状态筛选 + 未完成排前 + 截止日期升序
 const displayRecords = computed(() => {
+  if (isTodoModule.value) {
+    let list = [...records.value]
+    if (todoFilter.value === 'open') list = list.filter(r => r.dataJson?.checked !== true)
+    else if (todoFilter.value === 'done') list = list.filter(r => r.dataJson?.checked === true)
+    list.sort((a, b) => {
+      const aDone = a.dataJson?.checked === true ? 1 : 0
+      const bDone = b.dataJson?.checked === true ? 1 : 0
+      if (aDone !== bDone) return aDone - bDone
+      const da = a.dataJson?.due_date || ''
+      const db = b.dataJson?.due_date || ''
+      if (!da && !db) return 0
+      if (!da) return 1
+      if (!db) return -1
+      return da.localeCompare(db)
+    })
+    return list
+  }
   if (!isDrugModule.value) return records.value
   let list = [...records.value]
   if (expiryFilter.value !== 'all') {
@@ -502,6 +551,22 @@ const expiryFilterOptions = computed(() => [
   { label: `正常 ${expiryCounts.value.normal}`, value: 'normal' }
 ])
 
+// 待办完成状态计数（用于筛选 tab）
+const todoCounts = computed(() => {
+  const counts = { all: records.value.length, open: 0, done: 0 }
+  records.value.forEach((r) => {
+    if (r.dataJson?.checked === true) counts.done++
+    else counts.open++
+  })
+  return counts
+})
+
+const todoFilterOptions = computed(() => [
+  { label: `全部 ${todoCounts.value.all}`, value: 'all' },
+  { label: `未完成 ${todoCounts.value.open}`, value: 'open' },
+  { label: `已完成 ${todoCounts.value.done}`, value: 'done' }
+])
+
 const isAdmin = computed(() => authStore.isAdmin)
 const isReadonly = computed(() => authStore.isReadonly)
 const canCreate = computed(() => authStore.canWrite)
@@ -519,7 +584,8 @@ const hasActiveFilters = computed(() =>
       filterDateRange.value ||
       filterCreator.value.trim() ||
       showPrivateOnly.value ||
-      expiryFilter.value !== 'all'
+      expiryFilter.value !== 'all' ||
+      todoFilter.value !== 'all'
   )
 )
 
@@ -567,10 +633,11 @@ async function fetchRecords() {
 
   loading.value = true
   try {
+    const isFullFetch = isDrugModule.value || isTodoModule.value
     const params: any = {
       moduleId: currentModuleId.value,
-      page: isDrugModule.value ? 1 : page.value,
-      size: isDrugModule.value ? DRUG_LIST_MAX : pageSize.value
+      page: isFullFetch ? 1 : page.value,
+      size: isFullFetch ? DRUG_LIST_MAX : pageSize.value
     }
 
     if (searchKeyword.value) params.keyword = searchKeyword.value
@@ -682,6 +749,23 @@ async function togglePrivate(record: any, isPrivate: boolean) {
   }
 }
 
+async function toggleChecked(record: any, checked: boolean) {
+  const moduleId = currentModuleId.value
+  if (!moduleId) return
+
+  try {
+    await recordApi.update({
+      recordId: record.id,
+      moduleId,
+      dataJson: { ...record.dataJson, checked }
+    })
+    record.dataJson.checked = checked
+    if (todoFilter.value !== 'all') fetchRecords()
+  } catch {
+    ElMessage.error('操作失败')
+  }
+}
+
 function clearFilterState() {
   searchKeyword.value = ''
   selectedTag.value = ''
@@ -689,6 +773,7 @@ function clearFilterState() {
   filterCreator.value = ''
   showPrivateOnly.value = false
   expiryFilter.value = 'all'
+  todoFilter.value = 'all'
   page.value = 1
 }
 
@@ -780,9 +865,10 @@ function getStockState(record: any): 'out' | 'low' | 'ok' | null {
   return 'ok'
 }
 
-// 药品列表行高亮（过期/即将过期加左侧色条）
+// 药品列表行高亮（过期/即将过期加左侧色条）；待办已完成行淡化
 function getRowClass({ row }: { row: any }) {
   let cls = 'record-row'
+  if (isTodoModule.value && row.dataJson?.checked === true) return `${cls} row-done`
   if (!isDrugModule.value) return cls
   const state = getDrugExpiryState(row)
   if (state?.status === 'expired') return `${cls} row-expired`
@@ -1240,6 +1326,19 @@ function formatDateTime(dateStr: string) {
     background-color: $warning-bg;
   }
 
+  :deep(.el-table__row.row-done) > td.el-table__cell {
+    background-color: $surface-warm-soft;
+  }
+
+  .row-done .record-title {
+    color: $text-tertiary;
+    text-decoration: line-through;
+  }
+
+  .row-done .record-summary {
+    color: $text-placeholder;
+  }
+
   .row-actions {
     display: flex;
     align-items: center;
@@ -1318,8 +1417,11 @@ function formatDateTime(dateStr: string) {
   .mobile-record-top {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 10px;
+  }
+
+  .mobile-check {
+    flex-shrink: 0;
   }
 
   .mobile-record-title {
@@ -1329,6 +1431,13 @@ function formatDateTime(dateStr: string) {
     font-weight: $font-weight-semibold;
     white-space: nowrap;
     text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
+
+    &.title-done {
+      color: $text-tertiary;
+      text-decoration: line-through;
+    }
   }
 
   .mobile-record-summary {

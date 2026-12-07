@@ -80,6 +80,25 @@
         </div>
       </div>
 
+      <!-- 待办专属：完成状态 + 快捷操作 -->
+      <div v-if="isTodoModule" class="todo-panel">
+        <div class="todo-status" :class="{ 'is-done': isDone }">
+          <span class="todo-status-label">状态</span>
+          <span class="todo-status-value">{{ isDone ? '已完成' : '未完成' }}</span>
+          <span v-if="record.dataJson.due_date" class="todo-status-due">截止 {{ formatDate(record.dataJson.due_date) }}</span>
+        </div>
+        <div v-if="canEdit" class="todo-actions">
+          <el-button v-if="!isDone" type="primary" plain :disabled="busy" @click="toggleChecked(true)">
+            <el-icon><Check /></el-icon>
+            标记完成
+          </el-button>
+          <el-button v-else :disabled="busy" @click="toggleChecked(false)">
+            <el-icon><RefreshLeft /></el-icon>
+            重新打开
+          </el-button>
+        </div>
+      </div>
+
       <!-- 图片画廊 -->
       <div v-if="record.imagesJson && record.imagesJson.length > 0" class="image-gallery">
         <h3 class="section-title">
@@ -295,7 +314,8 @@ import { useModuleStore } from '@/stores/module'
 import { recordApi, spaceApi } from '@/api'
 import {
   ArrowLeft, ArrowDown, Edit, Delete, Lock, Unlock, Download,
-  Picture, Document, PriceTag, InfoFilled, ZoomIn, ArrowRight, Minus, Plus
+  Picture, Document, PriceTag, InfoFilled, ZoomIn, ArrowRight, Minus, Plus,
+  Check, RefreshLeft
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -336,6 +356,8 @@ const currentModule = computed(() => moduleStore.getModuleByKey(moduleKey))
 const allFields = computed(() => currentModule.value?.fields || [])
 
 const isDrugModule = computed(() => moduleKey === 'drug')
+const isTodoModule = computed(() => moduleKey === 'todo')
+const isDone = computed(() => record.value?.dataJson?.checked === true)
 
 // 药品有效期状态（列表/详情共用 getExpiryState，避免各写各的）
 const expiryState = computed(() =>
@@ -367,6 +389,8 @@ const visibleFields = computed(() => {
     : allFields.value.filter(f => f.isPrivate !== 1)
 
   if (isDrugModule.value) return fields
+  // 待办模块：checked 由顶部状态面板展示，不在字段网格中重复
+  if (isTodoModule.value) return fields.filter(f => f.fieldKey !== 'title' && f.fieldKey !== 'checked')
   return fields.filter(f => f.fieldKey !== 'title')
 })
 
@@ -509,6 +533,26 @@ async function adjustQuantity(delta: number) {
     })
     record.value.dataJson.quantity = next
     ElMessage.success(delta > 0 ? '已补货 +1' : '已服用 -1')
+  } catch {
+    ElMessage.error('操作失败')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function toggleChecked(checked: boolean) {
+  const moduleId = currentModule.value?.id
+  if (!moduleId) return
+
+  busy.value = true
+  try {
+    await recordApi.update({
+      recordId: Number(recordId),
+      moduleId,
+      dataJson: { ...record.value.dataJson, checked }
+    })
+    record.value.dataJson.checked = checked
+    ElMessage.success(checked ? '已标记完成' : '已重新打开')
   } catch {
     ElMessage.error('操作失败')
   } finally {
@@ -729,6 +773,56 @@ function formatDateTime(dateStr: string) {
     }
 
     .drug-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+  }
+
+  .todo-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 16px;
+    margin-bottom: 24px;
+    background: $surface-warm;
+    border: 1px solid $border-color-light;
+    border-radius: $border-radius-base;
+
+    .todo-status {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: $border-radius-base;
+      background: $card-bg;
+
+      .todo-status-label {
+        font-size: $text-caption;
+        color: $text-secondary;
+      }
+
+      .todo-status-value {
+        font-size: 18px;
+        font-weight: 600;
+        color: $text-primary;
+      }
+
+      .todo-status-due {
+        font-size: 13px;
+        color: $text-secondary;
+      }
+
+      &.is-done {
+        .todo-status-value {
+          color: $success-text;
+        }
+      }
+    }
+
+    .todo-actions {
       display: flex;
       align-items: center;
       gap: 8px;
