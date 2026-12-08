@@ -74,6 +74,15 @@
         />
       </div>
 
+      <!-- 副业专属：进度状态快捷筛选 tab -->
+      <div v-if="isSidejobModule" class="todo-tabs">
+        <el-segmented
+          v-model="sidejobFilter"
+          :options="sidejobFilterOptions"
+          class="todo-filter-tabs"
+        />
+      </div>
+
       <!-- 高级筛选 -->
       <el-collapse-transition>
         <div v-show="showAdvancedFilter" class="advanced-filter">
@@ -138,6 +147,12 @@
               </span>
             </div>
             <p class="mobile-record-summary">{{ getDisplayValue(record) || '暂无摘要' }}</p>
+            <p v-if="isSidejobModule" class="mobile-record-sidejob">
+              <span v-if="record.dataJson?.status" class="sidejob-status-text">{{ sidejobStatusLabel(record.dataJson.status) }}</span>
+              <span class="sidejob-net" :class="getNetIncome(record) >= 0 ? 'is-profit' : 'is-loss'">
+                净利 {{ getNetIncomeText(record) }}
+              </span>
+            </p>
             <div class="mobile-record-meta">
               <span>{{ record.creatorName }}</span>
               <span>{{ formatDateTime(record.createdAt) }}</span>
@@ -185,6 +200,27 @@
                 <span class="record-title">{{ scope.row.title || getDisplayValue(scope.row) }}</span>
                 <span v-if="isDrugModule" class="record-summary">{{ getDrugSummary(scope.row) || '暂无摘要' }}</span>
                 <span v-else class="record-summary">{{ getDisplayValue(scope.row) || '暂无摘要' }}</span>
+              </div>
+            </template>
+          </el-table-column>
+
+          <el-table-column v-if="isSidejobModule" label="进度 / 收支" width="170">
+            <template #default="scope">
+              <div class="sidejob-cell">
+                <el-tag
+                  v-if="scope.row.dataJson?.status"
+                  size="small"
+                  :type="sidejobStatusType(scope.row.dataJson.status)"
+                  effect="light"
+                >
+                  {{ sidejobStatusLabel(scope.row.dataJson.status) }}
+                </el-tag>
+                <span
+                  class="sidejob-net"
+                  :class="getNetIncome(scope.row) >= 0 ? 'is-profit' : 'is-loss'"
+                >
+                  净利 {{ getNetIncomeText(scope.row) }}
+                </span>
               </div>
             </template>
           </el-table-column>
@@ -426,7 +462,7 @@
       </div>
 
       <!-- 分页（药品/待办模块拉全量，无需分页） -->
-      <div class="pagination" v-if="!isDrugModule && !isTodoModule && total > pageSize">
+      <div class="pagination" v-if="!isDrugModule && !isTodoModule && !isSidejobModule && total > pageSize">
         <el-pagination
           :current-page="page"
           :page-size="pageSize"
@@ -489,6 +525,7 @@ const filterCreator = ref('')
 const showPrivateOnly = ref(false)
 const expiryFilter = ref<'all' | 'expired' | 'soon' | 'normal'>('all')
 const todoFilter = ref<'all' | 'open' | 'done'>('all')
+const sidejobFilter = ref<'all' | 'active' | 'paused' | 'done'>('all')
 const allTags = ref<string[]>([])
 
 const currentModule = computed(() => moduleStore.getModuleByKey(currentModuleKey.value))
@@ -497,6 +534,7 @@ const currentModuleId = computed(() => currentModule.value?.id)
 const fields = computed(() => currentModule.value?.fields || [])
 const isDrugModule = computed(() => currentModuleKey.value === 'drug')
 const isTodoModule = computed(() => currentModuleKey.value === 'todo')
+const isSidejobModule = computed(() => currentModuleKey.value === 'sidejob')
 
 // 药品模块：按有效期升序（最早过期在前）+ 客户端过期状态筛选（数据量小，前端排序即可）
 // 待办模块：按完成状态筛选 + 未完成排前 + 截止日期升序
@@ -515,6 +553,22 @@ const displayRecords = computed(() => {
       if (!da) return 1
       if (!db) return -1
       return da.localeCompare(db)
+    })
+    return list
+  }
+  if (isSidejobModule.value) {
+    let list = [...records.value]
+    if (sidejobFilter.value !== 'all') {
+      list = list.filter(r => (r.dataJson?.status || '') === sidejobFilter.value)
+    }
+    const rank: Record<string, number> = { active: 0, paused: 1, done: 2 }
+    list.sort((a, b) => {
+      const ra = rank[a.dataJson?.status] ?? 3
+      const rb = rank[b.dataJson?.status] ?? 3
+      if (ra !== rb) return ra - rb
+      const da = a.dataJson?.start_date || ''
+      const db = b.dataJson?.start_date || ''
+      return db.localeCompare(da)
     })
     return list
   }
@@ -567,6 +621,23 @@ const todoFilterOptions = computed(() => [
   { label: `已完成 ${todoCounts.value.done}`, value: 'done' }
 ])
 
+// 副业进度状态计数（用于筛选 tab）
+const sidejobCounts = computed(() => {
+  const counts = { all: records.value.length, active: 0, paused: 0, done: 0 }
+  records.value.forEach((r) => {
+    const s = r.dataJson?.status
+    if (s === 'active' || s === 'paused' || s === 'done') counts[s as 'active' | 'paused' | 'done']++
+  })
+  return counts
+})
+
+const sidejobFilterOptions = computed(() => [
+  { label: `全部 ${sidejobCounts.value.all}`, value: 'all' },
+  { label: `进行中 ${sidejobCounts.value.active}`, value: 'active' },
+  { label: `暂停 ${sidejobCounts.value.paused}`, value: 'paused' },
+  { label: `已完成 ${sidejobCounts.value.done}`, value: 'done' }
+])
+
 const isAdmin = computed(() => authStore.isAdmin)
 const isReadonly = computed(() => authStore.isReadonly)
 const canCreate = computed(() => authStore.canWrite)
@@ -585,7 +656,8 @@ const hasActiveFilters = computed(() =>
       filterCreator.value.trim() ||
       showPrivateOnly.value ||
       expiryFilter.value !== 'all' ||
-      todoFilter.value !== 'all'
+      todoFilter.value !== 'all' ||
+      sidejobFilter.value !== 'all'
   )
 )
 
@@ -633,7 +705,7 @@ async function fetchRecords() {
 
   loading.value = true
   try {
-    const isFullFetch = isDrugModule.value || isTodoModule.value
+    const isFullFetch = isDrugModule.value || isTodoModule.value || isSidejobModule.value
     const params: any = {
       moduleId: currentModuleId.value,
       page: isFullFetch ? 1 : page.value,
@@ -774,6 +846,7 @@ function clearFilterState() {
   showPrivateOnly.value = false
   expiryFilter.value = 'all'
   todoFilter.value = 'all'
+  sidejobFilter.value = 'all'
   page.value = 1
 }
 
@@ -874,6 +947,32 @@ function getRowClass({ row }: { row: any }) {
   if (state?.status === 'expired') return `${cls} row-expired`
   if (state?.status === 'soon') return `${cls} row-soon`
   return cls
+}
+
+// 副业净收益 = 收入 - 支出
+function getNetIncome(record: any): number {
+  const income = Number(record.dataJson?.income) || 0
+  const cost = Number(record.dataJson?.cost) || 0
+  return income - cost
+}
+
+function getNetIncomeText(record: any): string {
+  const net = getNetIncome(record)
+  return `¥${net.toLocaleString('zh-CN')}`
+}
+
+const SIDEJOB_STATUS: Record<string, { label: string; type: 'success' | 'warning' | 'info' }> = {
+  active: { label: '进行中', type: 'success' },
+  paused: { label: '暂停', type: 'warning' },
+  done: { label: '已完成', type: 'info' }
+}
+
+function sidejobStatusLabel(status: string): string {
+  return SIDEJOB_STATUS[status]?.label || status
+}
+
+function sidejobStatusType(status: string): 'success' | 'warning' | 'info' {
+  return SIDEJOB_STATUS[status]?.type || 'info'
 }
 
 // 药品摘要：优先显示用法用量/适用症状，避免重复药品名
@@ -1339,6 +1438,26 @@ function formatDateTime(dateStr: string) {
     color: $text-placeholder;
   }
 
+  .sidejob-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .sidejob-net {
+    font-size: 12px;
+    font-weight: $font-weight-semibold;
+
+    &.is-profit {
+      color: $success-text;
+    }
+
+    &.is-loss {
+      color: $danger-text;
+    }
+  }
+
   .row-actions {
     display: flex;
     align-items: center;
@@ -1447,6 +1566,30 @@ function formatDateTime(dateStr: string) {
     font-size: 12px;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  .mobile-record-sidejob {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 6px;
+    font-size: 12px;
+
+    .sidejob-status-text {
+      color: $text-secondary;
+    }
+
+    .sidejob-net {
+      font-weight: $font-weight-semibold;
+
+      &.is-profit {
+        color: $success-text;
+      }
+
+      &.is-loss {
+        color: $danger-text;
+      }
+    }
   }
 
   .mobile-record-meta {

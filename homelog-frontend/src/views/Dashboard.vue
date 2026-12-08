@@ -841,6 +841,7 @@ onUnmounted(() => {
   &.drug { background: rgba($module-drug, 0.12); color: $success-text; }
   &.todo { background: rgba($primary-color, 0.12); color: $module-todo; }
   &.idoc { background: rgba($module-idoc, 0.12); color: $module-idoc; }
+  &.sidejob { background: rgba($module-sidejob, 0.12); color: $module-sidejob; }
 }
 
 .record-meta {
@@ -938,6 +939,7 @@ onUnmounted(() => {
   &.todo { background: rgba($primary-color, 0.1); color: $primary-text; }
   &.note { background: rgba($module-note, 0.08); color: $module-note; }
   &.idoc { background: rgba($module-idoc, 0.08); color: $module-idoc; }
+  &.sidejob { background: rgba($module-sidejob, 0.08); color: $module-sidejob; }
 }
 
 .shortcut-name {
@@ -1019,6 +1021,7 @@ onUnmounted(() => {
   &.todo { background: rgba($primary-color, 0.10); color: $primary-text; }
   &.note { background: rgba($module-note, 0.08); color: $module-note; }
   &.idoc { background: rgba($module-idoc, 0.08); color: $module-idoc; }
+  &.sidejob { background: rgba($module-sidejob, 0.08); color: $module-sidejob; }
 }
 
 @media (max-width: 1023px) {
