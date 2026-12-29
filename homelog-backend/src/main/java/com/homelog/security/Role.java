@@ -9,7 +9,7 @@ package com.homelog.security;
  *
  * <p><b>步 1 已启用新四档编号</b>（决策 D5+D6）：
  * <pre>
- *   1 = OWNER     所有者   每空间唯一，取 jj_space.owner_id
+ *   1 = OWNER     所有者   每空间唯一，取 homelog_space.owner_id
  *   2 = ADMIN     管理员   原「管理员」中非 owner 的部分
  *   3 = MEMBER    普通成员 原「可编辑」(2)
  *   4 = READONLY  只读成员 原「只读」(3)

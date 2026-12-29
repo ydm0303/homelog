@@ -13,15 +13,18 @@ import java.time.LocalDateTime;
 @Data
 @EqualsAndHashCode(callSuper = false)
 @Accessors(chain = true)
-@TableName("jj_message")
+@TableName("homelog_message")
 public class Message {
 
+    /** 主键ID */
     @TableId(value = "id", type = IdType.AUTO)
     private Long id;
 
+    /** 所属空间ID */
     @TableField("space_id")
     private Long spaceId;
 
+    /** 接收人用户ID */
     @TableField("user_id")
     private Long userId;
 
@@ -29,19 +32,23 @@ public class Message {
     @TableField("type")
     private String type;
 
+    /** 关联记录ID */
     @TableField("record_id")
     private Long recordId;
 
-    /** 业务引用ID：family_invitation/family_result 类消息指向 jj_invitation.id */
+    /** 业务引用ID：family_invitation/family_result 类消息指向 homelog_invitation.id */
     @TableField("ref_id")
     private Long refId;
 
+    /** 消息内容 */
     @TableField("content")
     private String content;
 
+    /** 是否已读：1=已读 0=未读 */
     @TableField("is_read")
     private Integer isRead;
 
+    /** 创建时间（插入时自动填充） */
     @TableField(value = "created_at", fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
 }

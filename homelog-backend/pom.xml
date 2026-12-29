@@ -34,6 +34,8 @@
         <swagger.version>2.9.2</swagger.version>
         <springdoc.version>1.7.0</springdoc.version>
         <mapstruct.version>1.5.5.Final</mapstruct.version>
+        <!-- Flyway 8.5.13：Spring Boot 2.7.18 配套版本，Java 8 兼容 -->
+        <flyway.version>8.5.13</flyway.version>
         <!-- web-push：API（Subscription.Keys + send() 返回 Apache HttpResponse）始于 3.x；
              5.x 起改用 async-http-client 线，Java 8 须停留在 3.1.1（Apache HttpClient 系） -->
         <webpush.version>3.1.1</webpush.version>
@@ -120,6 +122,19 @@
             <groupId>com.alibaba</groupId>
             <artifactId>druid-spring-boot-starter</artifactId>
             <version>${druid.version}</version>
+        </dependency>
+        <!-- ========== Flyway 数据库版本迁移 ========== -->
+        <!-- 应用启动时自动执行 classpath:db/migration 下的 V1~V7 脚本建表/建数据；
+              flyway-mysql 为 Flyway 8.2+ 拆分出的 MySQL 8 支持模块，二者版本必须一致 -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+            <version>${flyway.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+            <version>${flyway.version}</version>
         </dependency>
 
         <!-- ========== JWT ========== -->

@@ -15,15 +15,15 @@ import java.util.List;
 @Mapper
 public interface PushSubscriptionMapper extends BaseMapper<PushSubscription> {
 
-    @Select("SELECT * FROM jj_push_subscription WHERE user_id = #{userId}")
+    @Select("SELECT * FROM homelog_push_subscription WHERE user_id = #{userId}")
     List<PushSubscription> selectByUserId(@Param("userId") Long userId);
 
-    @Select("SELECT * FROM jj_push_subscription WHERE user_id = #{userId} AND endpoint = #{endpoint} LIMIT 1")
+    @Select("SELECT * FROM homelog_push_subscription WHERE user_id = #{userId} AND endpoint = #{endpoint} LIMIT 1")
     PushSubscription selectByUserIdAndEndpoint(@Param("userId") Long userId, @Param("endpoint") String endpoint);
 
-    @Delete("DELETE FROM jj_push_subscription WHERE user_id = #{userId} AND endpoint = #{endpoint}")
+    @Delete("DELETE FROM homelog_push_subscription WHERE user_id = #{userId} AND endpoint = #{endpoint}")
     int deleteByUserIdAndEndpoint(@Param("userId") Long userId, @Param("endpoint") String endpoint);
 
-    @Delete("DELETE FROM jj_push_subscription WHERE user_id = #{userId}")
+    @Delete("DELETE FROM homelog_push_subscription WHERE user_id = #{userId}")
     int deleteByUserId(@Param("userId") Long userId);
 }

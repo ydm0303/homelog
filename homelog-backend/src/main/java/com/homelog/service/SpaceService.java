@@ -33,7 +33,7 @@ import java.util.List;
  * 所有方法以 {@link CurrentUserService} 解析的「当前空间 + 当前角色」为准，
  * 不接受客户端传入的 spaceId，角色一律走 {@link Role} 语义方法。
  *
- * <p><b>解散按评审决策采用「逻辑标记 + 延迟清理」</b>：只把 {@code jj_space.status}
+ * <p><b>解散按评审决策采用「逻辑标记 + 延迟清理」</b>：只把 {@code homelog_space.status}
  * 置 2、在籍成员置 left、撤销该空间的 pending 邀请，不物理删除模块/记录/图片。
  * 这样可回滚、避免长事务锁表，留待后续异步清理。
  *

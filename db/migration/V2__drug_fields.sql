@@ -6,7 +6,7 @@
 
 USE `jiaji`;
 
-INSERT IGNORE INTO `jj_field`
+INSERT IGNORE INTO `homelog_field`
     (`id`, `module_id`, `field_key`, `field_label`, `field_type`, `is_required`, `is_private`, `options_json`, `sort_order`)
 VALUES
     (12, 1, 'unit',      '单位',      'select', 0, 0,

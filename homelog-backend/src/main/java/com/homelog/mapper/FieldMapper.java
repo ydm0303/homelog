@@ -14,6 +14,6 @@ import java.util.List;
 @Mapper
 public interface FieldMapper extends BaseMapper<Field> {
 
-    @Select("SELECT * FROM jj_field WHERE module_id = #{moduleId} ORDER BY sort_order")
+    @Select("SELECT * FROM homelog_field WHERE module_id = #{moduleId} ORDER BY sort_order")
     List<Field> selectByModuleId(@Param("moduleId") Long moduleId);
 }

@@ -14,30 +14,30 @@ import java.util.List;
 @Mapper
 public interface RecordMapper extends BaseMapper<Record> {
 
-    @Select("SELECT * FROM jj_record WHERE space_id = #{spaceId} AND module_id = #{moduleId} ORDER BY created_at DESC")
+    @Select("SELECT * FROM homelog_record WHERE space_id = #{spaceId} AND module_id = #{moduleId} ORDER BY created_at DESC")
     List<Record> selectBySpaceAndModule(@Param("spaceId") Long spaceId, @Param("moduleId") Long moduleId);
 
-    @Select("SELECT * FROM jj_record WHERE space_id = #{spaceId} ORDER BY created_at DESC")
+    @Select("SELECT * FROM homelog_record WHERE space_id = #{spaceId} ORDER BY created_at DESC")
     List<Record> selectBySpaceId(@Param("spaceId") Long spaceId);
 
     /** 某成员在某空间创建的全部记录（移除成员时连带清理用，设计文档 v1.2 §6.7） */
-    @Select("SELECT * FROM jj_record WHERE space_id = #{spaceId} AND creator_id = #{creatorId} ORDER BY id")
+    @Select("SELECT * FROM homelog_record WHERE space_id = #{spaceId} AND creator_id = #{creatorId} ORDER BY id")
     List<Record> selectBySpaceAndCreator(@Param("spaceId") Long spaceId, @Param("creatorId") Long creatorId);
 
-    @Select("SELECT * FROM jj_record WHERE space_id = #{spaceId} AND module_id = #{moduleId} AND id = #{id}")
+    @Select("SELECT * FROM homelog_record WHERE space_id = #{spaceId} AND module_id = #{moduleId} AND id = #{id}")
     Record selectByIdAndSpaceAndModule(@Param("spaceId") Long spaceId, @Param("moduleId") Long moduleId, @Param("id") Long id);
 
-    @Select("SELECT * FROM jj_record WHERE space_id = #{spaceId} AND remind_date = #{date} ORDER BY remind_date")
+    @Select("SELECT * FROM homelog_record WHERE space_id = #{spaceId} AND remind_date = #{date} ORDER BY remind_date")
     List<Record> selectDueRecords(@Param("spaceId") Long spaceId, @Param("date") String date);
 
-    @Select("SELECT * FROM jj_record WHERE space_id = #{spaceId} AND title LIKE CONCAT('%', #{keyword}, '%') ORDER BY created_at DESC")
+    @Select("SELECT * FROM homelog_record WHERE space_id = #{spaceId} AND title LIKE CONCAT('%', #{keyword}, '%') ORDER BY created_at DESC")
     List<Record> searchByKeyword(@Param("spaceId") Long spaceId, @Param("keyword") String keyword);
 
     /**
      * 全局搜索（跨模块）
      * 隐私过滤：非管理员只能看到公共记录或自己创建的记录
      */
-    @Select("SELECT * FROM jj_record WHERE space_id = #{spaceId} " +
+    @Select("SELECT * FROM homelog_record WHERE space_id = #{spaceId} " +
             "AND (#{moduleId} IS NULL OR module_id = #{moduleId}) " +
             "AND (#{keyword} IS NULL OR #{keyword} = '' OR title LIKE CONCAT('%', #{keyword}, '%') OR data_json LIKE CONCAT('%', #{keyword}, '%') OR tags LIKE CONCAT('%', #{keyword}, '%')) " +
             "AND (#{tag} IS NULL OR #{tag} = '' OR tags LIKE CONCAT('%', #{tag}, '%')) " +
@@ -61,7 +61,7 @@ public interface RecordMapper extends BaseMapper<Record> {
     /**
      * 全局搜索总数（隐私条件与 searchGlobal 保持一致）
      */
-    @Select("SELECT COUNT(*) FROM jj_record WHERE space_id = #{spaceId} " +
+    @Select("SELECT COUNT(*) FROM homelog_record WHERE space_id = #{spaceId} " +
             "AND (#{moduleId} IS NULL OR module_id = #{moduleId}) " +
             "AND (#{keyword} IS NULL OR #{keyword} = '' OR title LIKE CONCAT('%', #{keyword}, '%') OR data_json LIKE CONCAT('%', #{keyword}, '%') OR tags LIKE CONCAT('%', #{keyword}, '%')) " +
             "AND (#{tag} IS NULL OR #{tag} = '' OR tags LIKE CONCAT('%', #{tag}, '%')) " +

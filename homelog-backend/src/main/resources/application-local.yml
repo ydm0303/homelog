@@ -32,7 +32,10 @@ spring:
       test-on-return: false
       pool-prepared-statements: true
       max-pool-prepared-statement-per-connection-size: 20
-      filters: stat,wall,slf4j
+      # 移除 wall（SQL防火墙）：Druid 1.2.18 的解析器无法解析 Flyway 迁移脚本的
+      # 大段中文注释（ParserException），会卡死数据库迁移；应用层全部使用
+      # MyBatis-Plus 参数化查询，wall 无实际防护价值。保留 stat（SQL监控）。
+      filters: stat,slf4j
       connection-properties: druid.stat.mergeSql=true;druid.stat.slowSqlMillis=5000
 
   jpa:

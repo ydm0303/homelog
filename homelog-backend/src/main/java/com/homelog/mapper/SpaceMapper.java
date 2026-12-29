@@ -14,7 +14,7 @@ import java.util.List;
 @Mapper
 public interface SpaceMapper extends BaseMapper<Space> {
 
-    @Select("SELECT * FROM jj_space WHERE owner_id = #{ownerId} LIMIT 1")
+    @Select("SELECT * FROM homelog_space WHERE owner_id = #{ownerId} LIMIT 1")
     Space selectByOwnerId(@Param("ownerId") Long ownerId);
 
     /**
@@ -22,6 +22,6 @@ public interface SpaceMapper extends BaseMapper<Space> {
      * <p>供定时任务遍历所有家庭使用 —— 步 3 支持多空间后，
      * 任何按 {@code space_id=1} 硬编码的批处理都只会覆盖最早那一个家。
      */
-    @Select("SELECT * FROM jj_space WHERE status = 1 ORDER BY id")
+    @Select("SELECT * FROM homelog_space WHERE status = 1 ORDER BY id")
     List<Space> selectAllActive();
 }

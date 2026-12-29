@@ -143,7 +143,7 @@ public class MessageService {
      *
      * <p>与 {@link #createMessage} 的区别：显式传入 {@code spaceId} 与 {@code refId}，
      * 不依赖当前请求上下文。邀请通知要在「被邀请人尚未加入的目标空间」语境下记录归属，
-     * 且需通过 {@code refId} 指回 {@code jj_invitation.id} 供前端跳转接受页。
+     * 且需通过 {@code refId} 指回 {@code homelog_invitation.id} 供前端跳转接受页。
      *
      * @param spaceId  消息归属空间（邀请=目标空间）
      * @param userId   接收人

@@ -1,31 +1,21 @@
 -- ============================================================================
--- 家记 · Flyway 基线迁移脚本 V1__init.sql
--- 适用：MySQL 8.0+
--- 字符集：utf8mb4，排序规则：utf8mb4_0900_ai_ci
--- 表前缀：jj_
--- 说明：
---   1. 单文件可直接 flyway migrate 执行
---   2. 包含全部业务表结构 + 4 个内置预制模块的种子数据（模块+字段）
---   3. 种子数据使用 INSERT IGNORE 保证幂等性（重复跑不报错）
---   4. 范围：单空间（space_id=1），前端隐藏切换器；证件字段仅权限控制，不加密
+-- 家记 V1 基线迁移：建库 + 7 张业务表（homelog_ 前缀）+ 种子数据
+--   · 表：user / space / space_member / module / field / record / message
+--   · 种子：默认空间(id=1) + 4 个内置模块(drug/todo/note/idoc) + 全部字段定义
+--   · 约定：utf8mb4；不建外键（应用层维护引用完整性）；INSERT IGNORE 幂等
 -- ============================================================================
 
--- ----------------------------------------------------------------------------
--- 数据库与字符集设置
--- ----------------------------------------------------------------------------
 CREATE DATABASE IF NOT EXISTS `homelog` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+
 USE `homelog`;
 
 SET NAMES utf8mb4;
+
 SET FOREIGN_KEY_CHECKS = 0;
 
--- ============================================================================
--- 1. 账号与空间
--- ============================================================================
+DROP TABLE IF EXISTS `homelog_user`;
 
--- 1.1 用户表
-DROP TABLE IF EXISTS `jj_user`;
-CREATE TABLE `jj_user` (
+CREATE TABLE `homelog_user` (
     `id`            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `username`      VARCHAR(64)  NOT NULL COMMENT '登录名/邮箱',
     `password`      VARCHAR(128) NOT NULL COMMENT 'BCrypt加密密码',
@@ -39,9 +29,9 @@ CREATE TABLE `jj_user` (
     KEY `idx_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户表';
 
--- 1.2 家庭空间表
-DROP TABLE IF EXISTS `jj_space`;
-CREATE TABLE `jj_space` (
+DROP TABLE IF EXISTS `homelog_space`;
+
+CREATE TABLE `homelog_space` (
     `id`          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `name`        VARCHAR(64) NOT NULL COMMENT '空间名称',
     `owner_id`    BIGINT      NOT NULL COMMENT '创建人/管理员用户ID',
@@ -50,9 +40,9 @@ CREATE TABLE `jj_space` (
     KEY `idx_owner` (`owner_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='家庭空间表';
 
--- 1.3 空间成员表
-DROP TABLE IF EXISTS `jj_space_member`;
-CREATE TABLE `jj_space_member` (
+DROP TABLE IF EXISTS `homelog_space_member`;
+
+CREATE TABLE `homelog_space_member` (
     `id`             BIGINT  NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `space_id`       BIGINT  NOT NULL COMMENT '空间ID',
     `user_id`        BIGINT  NOT NULL COMMENT '用户ID',
@@ -65,13 +55,9 @@ CREATE TABLE `jj_space_member` (
     KEY `idx_space_role` (`space_id`, `role`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='空间成员表';
 
--- ============================================================================
--- 2. 模块与字段元数据
--- ============================================================================
+DROP TABLE IF EXISTS `homelog_module`;
 
--- 2.1 模块表
-DROP TABLE IF EXISTS `jj_module`;
-CREATE TABLE `jj_module` (
+CREATE TABLE `homelog_module` (
     `id`            BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `space_id`      BIGINT      NOT NULL COMMENT '所属空间ID',
     `module_key`    VARCHAR(64) NOT NULL COMMENT '模块稳定标识（药品:drug, 待办:todo, 相册:note, 证件:idoc）',
@@ -89,9 +75,9 @@ CREATE TABLE `jj_module` (
     KEY `idx_space_sort` (`space_id`, `sort_order`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='模块表（预制+自定义）';
 
--- 2.2 字段元数据表
-DROP TABLE IF EXISTS `jj_field`;
-CREATE TABLE `jj_field` (
+DROP TABLE IF EXISTS `homelog_field`;
+
+CREATE TABLE `homelog_field` (
     `id`            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `module_id`     BIGINT       NOT NULL COMMENT '所属模块ID',
     `field_key`     VARCHAR(64)  NOT NULL COMMENT '字段标识（英文，如 drug_name, expire_date）',
@@ -108,13 +94,9 @@ CREATE TABLE `jj_field` (
     KEY `idx_module` (`module_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='字段元数据表';
 
--- ============================================================================
--- 3. 数据存储（EAV + JSON）
--- ============================================================================
+DROP TABLE IF EXISTS `homelog_record`;
 
--- 3.1 通用记录表
-DROP TABLE IF EXISTS `jj_record`;
-CREATE TABLE `jj_record` (
+CREATE TABLE `homelog_record` (
     `id`            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `space_id`      BIGINT       NOT NULL COMMENT '所属空间ID',
     `module_id`     BIGINT       NOT NULL COMMENT '所属模块ID',
@@ -135,13 +117,9 @@ CREATE TABLE `jj_record` (
     KEY `idx_space_module_remind` (`space_id`, `module_id`, `remind_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='通用记录表（EAV+JSON）';
 
--- ============================================================================
--- 4. 提醒与消息
--- ============================================================================
+DROP TABLE IF EXISTS `homelog_message`;
 
--- 4.1 消息中心表
-DROP TABLE IF EXISTS `jj_message`;
-CREATE TABLE `jj_message` (
+CREATE TABLE `homelog_message` (
     `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `space_id`    BIGINT       NOT NULL COMMENT '所属空间ID',
     `user_id`     BIGINT       NOT NULL COMMENT '接收人用户ID',
@@ -155,27 +133,17 @@ CREATE TABLE `jj_message` (
     KEY `idx_record` (`record_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='消息中心表';
 
--- ============================================================================
--- 5. 预制模块种子数据（内置 4 个模块 + 字段定义）
--- 使用 INSERT IGNORE 保证幂等性（重复执行不报错）
--- 假设默认空间 space_id = 1（用户注册后自动创建）
--- ============================================================================
-
--- 5.1 插入默认空间（仅用于种子数据关联，实际业务由注册流程创建）
-INSERT IGNORE INTO `jj_space` (`id`, `name`, `owner_id`, `created_at`)
+INSERT IGNORE INTO `homelog_space` (`id`, `name`, `owner_id`, `created_at`)
 VALUES (1, '我的家庭', 1, CURRENT_TIMESTAMP);
 
--- 5.2 插入预制模块（module_type=1 表示内置预制）
--- 模块 key 固定：drug(药品档案)、todo(家庭待办)、note(生活记事相册)、idoc(证件档案)
-INSERT IGNORE INTO `jj_module` (`id`, `space_id`, `module_key`, `name`, `module_type`, `is_enable`, `show_in_home`, `sort_order`, `config_json`, `created_at`)
+INSERT IGNORE INTO `homelog_module` (`id`, `space_id`, `module_key`, `name`, `module_type`, `is_enable`, `show_in_home`, `sort_order`, `config_json`, `created_at`)
 VALUES
     (1, 1, 'drug',   '药品档案',   1, 1, 1, 10, NULL, CURRENT_TIMESTAMP),
     (2, 1, 'todo',   '家庭待办',   1, 1, 1, 20, NULL, CURRENT_TIMESTAMP),
     (3, 1, 'note',   '生活记事相册', 1, 1, 1, 30, NULL, CURRENT_TIMESTAMP),
     (4, 1, 'idoc',   '证件档案',   1, 1, 1, 40, NULL, CURRENT_TIMESTAMP);
 
--- 5.3 插入药品档案模块字段 (module_id=1)
-INSERT IGNORE INTO `jj_field` (`id`, `module_id`, `field_key`, `field_label`, `field_type`, `is_required`, `is_private`, `options_json`, `sort_order`)
+INSERT IGNORE INTO `homelog_field` (`id`, `module_id`, `field_key`, `field_label`, `field_type`, `is_required`, `is_private`, `options_json`, `sort_order`)
 VALUES
     (1,  1, 'drug_name',      '药品名',        'text',        1, 0, NULL, 10),
     (2,  1, 'expire_date',    '有效期',        'date',        1, 0, NULL, 20),
@@ -189,8 +157,7 @@ VALUES
     (10, 1, 'tags',           '标签',          'tag',         0, 0, NULL, 100),
     (11, 1, 'is_private',     '是否私密',      'boolean',     0, 0, NULL, 110);
 
--- 5.4 插入家庭待办模块字段 (module_id=2)
-INSERT IGNORE INTO `jj_field` (`id`, `module_id`, `field_key`, `field_label`, `field_type`, `is_required`, `is_private`, `options_json`, `sort_order`)
+INSERT IGNORE INTO `homelog_field` (`id`, `module_id`, `field_key`, `field_label`, `field_type`, `is_required`, `is_private`, `options_json`, `sort_order`)
 VALUES
     (20, 2, 'title',          '标题',          'text',        1, 0, NULL, 10),
     (21, 2, 'due_date',       '截止日期',      'date',        0, 0, NULL, 20),
@@ -201,8 +168,7 @@ VALUES
     (26, 2, 'tags',           '标签',          'tag',         0, 0, NULL, 70),
     (27, 2, 'is_private',     '是否私密',      'boolean',     0, 0, NULL, 80);
 
--- 5.5 插入生活记事相册模块字段 (module_id=3)
-INSERT IGNORE INTO `jj_field` (`id`, `module_id`, `field_key`, `field_label`, `field_type`, `is_required`, `is_private`, `options_json`, `sort_order`)
+INSERT IGNORE INTO `homelog_field` (`id`, `module_id`, `field_key`, `field_label`, `field_type`, `is_required`, `is_private`, `options_json`, `sort_order`)
 VALUES
     (30, 3, 'title',          '标题',          'text',        1, 0, NULL, 10),
     (31, 3, 'content',        '内容',          'textarea',    0, 0, NULL, 20),
@@ -212,9 +178,7 @@ VALUES
     (35, 3, 'tags',           '标签',          'tag',         0, 0, NULL, 60),
     (36, 3, 'is_private',     '是否私密',      'boolean',     0, 0, NULL, 70);
 
--- 5.6 插入证件档案模块字段 (module_id=4)
--- 注意：证件号字段 is_private=1（仅管理员可见），不做字段加密，仅权限控制
-INSERT IGNORE INTO `jj_field` (`id`, `module_id`, `field_key`, `field_label`, `field_type`, `is_required`, `is_private`, `options_json`, `sort_order`)
+INSERT IGNORE INTO `homelog_field` (`id`, `module_id`, `field_key`, `field_label`, `field_type`, `is_required`, `is_private`, `options_json`, `sort_order`)
 VALUES
     (40, 4, 'doc_type',       '证件类型',      'select',      1, 0,
         '[{"label":"身份证","value":"id_card"},{"label":"护照","value":"passport"},{"label":"驾驶证","value":"driver_license"},{"label":"医保卡","value":"medical_insurance"},{"label":"保单","value":"policy"},{"label":"其他","value":"other"}]', 10),
@@ -228,65 +192,5 @@ VALUES
     (48, 4, 'tags',           '标签',          'tag',         0, 0, NULL, 90),
     (49, 4, 'is_private',     '是否私密',      'boolean',     0, 0, NULL, 100);
 
--- ============================================================================
--- 6. 还原外键检查
--- ============================================================================
 SET FOREIGN_KEY_CHECKS = 1;
 
--- ============================================================================
--- DBA 审核意见（请在 Code Review 时逐项确认）
--- ============================================================================
--- DBA 审核意见:
---
--- 1. 索引完整性
---    ✅ jj_user: uk_username(唯一登录), idx_email(邮箱查询)
---    ✅ jj_space: idx_owner(创建人反查)
---    ✅ jj_space_member: uk_space_user(防重复加入), idx_user(用户反查空间), idx_space_role(空间内按角色查)
---    ✅ jj_module: uk_module(空间内模块 key 唯一), idx_space_enable(启用模块列表), idx_space_sort(菜单排序)
---    ✅ jj_field: uk_field(模块内字段 key 唯一), idx_module(模块加载字段)
---    ✅ jj_record: idx_space_module(核心列表查询), idx_remind(到期扫描), idx_creator(我的记录),
---           idx_created(时间倒序), idx_space_module_remind(模块内按提醒日期查)
---    ✅ jj_message: idx_user(用户未读列表), idx_space_user(空间内用户消息), idx_record(记录关联消息)
---    结论：覆盖所有高频查询模式，避免全表扫描。数据量小（家庭级），索引维护成本可接受。
---
--- 2. 字段类型合理性
---    ✅ VARCHAR 长度：username/email 64/128 足够；module_key/field_key 64 支持英文标识；
---    ✅ JSON 字段：data_json 存储动态字段值，NOT NULL 保证有值；images_json 存相对路径数组；
---    ✅ field_type 使用 VARCHAR(32) 存枚举字符串（text/date/image/...），便于扩展；
---    ✅ module_type/role/is_private 等使用 TINYINT，节省空间；
---    ✅ tags 使用 VARCHAR(255) 逗号分隔，家庭场景标签数少，满足需求；如需高性能可后期改关联表。
---    结论：类型选择合理，兼顾扩展性与存储效率。
---
--- 3. 外键/约束
---    ⚠️ 未显式定义 FOREIGN KEY：考虑到 MyBatis-Plus/JPA 代码层维护引用完整性，
---       且家庭场景写入并发低、数据量小，显式 FK 会增加迁移/回滚/测试数据准备复杂度。
---       代码层已保证：space_id 隔离、module_id 归属校验、creator_id 存在性校验。
---    ✅ UNIQUE 约束充分：uk_username、uk_space_user、uk_module、uk_field 均防止重复脏数据。
---    结论：现阶段以应用层约束为主，数据库层保留唯一约束；后续可按需补 FK。
---
--- 4. 分区/归档策略
---    ⚠️ jj_record 暂不分区：预估单家庭 3 年 < 5 万行，单表性能足够。
---       预留方案：按年/月 RANGE 分区 remind_date 或 created_at；归档策略：迁移 3 年前数据到 jj_record_archive 表。
---    结论：当前不分区，预留 idx_remind/idx_created 支持未来分区裁剪。
---
--- 5. 字符集/排序规则
---    ✅ 数据库/表/列统一 utf8mb4 + utf8mb4_0900_ai_ci
---       - 支持 Emoji、生僻字
---       - _ai_ci 不区分重音/大小写，适配中文搜索
---    结论：统一规范，无乱码风险。
---
--- 6. 种子数据幂等性
---    ✅ 所有 INSERT 均使用 INSERT IGNORE，重复执行不报错、不重复插入。
---    ✅ 模块/字段 ID 显式指定，保证跨环境 ID 一致（便于前端硬编码 key 映射）。
---    结论：满足 Flyway 重复迁移、多环境部署幂等要求。
---
--- 7. 范围边界确认
---    ✅ 无多空间切换表/UI：jj_space 仅 1 条默认数据，前端隐藏切换器。
---    ✅ 无证件加密字段：jj_field.is_private=1 做权限控制，无加密列、无密钥管理表。
---    ✅ 无通用导入相关表：仅药品模块 CSV 导入（后端硬编码映射），无导入任务/映射/错误表。
---    ✅ 无浏览器推送表：仅消息中心 jj_message + 邮件发送记录（可扩展日志表）。
---    结论：严格对齐 PRD 范围，无过度设计。
---
--- ============================================================================
--- END OF V1__init.sql
--- ============================================================================

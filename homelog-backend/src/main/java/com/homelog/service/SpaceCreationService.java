@@ -24,16 +24,16 @@ import java.util.List;
 /**
  * 空间创建服务（设计文档 v1.2 §6.1 / 落地路线步 3）。
  *
- * <p>把「建一个可用的家」这件事收敛成一步：插入 {@code jj_space} → 以 owner 身份插入
+ * <p>把「建一个可用的家」这件事收敛成一步：插入 {@code homelog_space} → 以 owner 身份插入
  * 唯一成员关系 → 按模板实例化内置模块与字段。三者同事务，任一失败整体回滚，
  * 不会留下「有家无模块」「有 owner 无家」的半态。
  *
- * <p><b>为什么必须有第 3 步</b>：{@code jj_module} 带 {@code space_id}，
- * {@code jj_field} 挂在 {@code module_id} 下。新空间若不实例化内置模块，
+ * <p><b>为什么必须有第 3 步</b>：{@code homelog_module} 带 {@code space_id}，
+ * {@code homelog_field} 挂在 {@code module_id} 下。新空间若不实例化内置模块，
  * 用户登录后菜单与首页全空 —— 这正是 {@code AuthController} 早年放弃
  * 「每新用户建空间」的原因（见其历史注释）。
  *
- * <p>模板来源是 {@code jj_module_template}/{@code jj_field_template}（V4 迁移建立），
+ * <p>模板来源是 {@code homelog_module_template}/{@code homelog_field_template}（V4 迁移建立），
  * 与任何真实空间解耦：某个家庭改别名 / 禁模块不会污染后来者的默认配置。
  */
 @Service

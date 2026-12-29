@@ -17,7 +17,7 @@ public class MessageVO {
     private Long userId;
     private Long recordId;
 
-    /** 业务引用 ID：邀请类消息指向 jj_invitation.id，供前端跳转接受页 */
+    /** 业务引用 ID：邀请类消息指向 homelog_invitation.id，供前端跳转接受页 */
     private Long refId;
 
     private String content;

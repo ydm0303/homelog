@@ -1,19 +1,12 @@
 -- ============================================================================
--- 家记 · Flyway 增量迁移 V7__sidejob_module.sql
--- 内容：新增内置预设模块「副业」(sidejob)，覆盖项目信息 + 收支 + 状态 + 凭证
--- 幂等：INSERT IGNORE，重复执行不报错、不重复插入
--- 说明：仅数据行，无 Java 代码改动；前端由字段元数据动态渲染
+-- 家记 V7：新增内置模块「副业 sidejob」（模块 id=5 + 13 个字段 id=60-72 + 模板）
 -- ============================================================================
 
-USE `homelog`;
-
--- 1. 模块实例（space 1 立即生效），module_id=5，排序 50（紧随 idoc 的 40）
-INSERT IGNORE INTO `jj_module`
+INSERT IGNORE INTO `homelog_module`
     (`id`, `space_id`, `module_key`, `name`, `module_type`, `is_enable`, `show_in_home`, `sort_order`, `config_json`, `created_at`)
 VALUES (5, 1, 'sidejob', '副业', 1, 1, 1, 50, NULL, CURRENT_TIMESTAMP);
 
--- 2. 模块字段（module_id=5，field id 60-72）
-INSERT IGNORE INTO `jj_field`
+INSERT IGNORE INTO `homelog_field`
     (`id`, `module_id`, `field_key`, `field_label`, `field_type`, `is_required`, `is_private`, `options_json`, `sort_order`)
 VALUES
     (60, 5, 'title',        '副业名称',   'text',     1, 0, NULL, 10),
@@ -33,13 +26,11 @@ VALUES
     (71, 5, 'tags',         '标签',       'tag',      0, 0, NULL, 120),
     (72, 5, 'is_private',   '是否私密',   'boolean',  0, 0, NULL, 130);
 
--- 3. 模块模板：新注册空间自动带上「副业」模块（jj_module_template.module_key 唯一）
-INSERT IGNORE INTO `jj_module_template`
+INSERT IGNORE INTO `homelog_module_template`
     (`module_key`, `name`, `module_type`, `is_enable`, `show_in_home`, `sort_order`, `config_json`)
 VALUES ('sidejob', '副业', 1, 1, 1, 50, NULL);
 
--- 4. 字段模板：关联 module_key='sidejob'（uk_template_field(module_key, field_key) 保证幂等）
-INSERT IGNORE INTO `jj_field_template`
+INSERT IGNORE INTO `homelog_field_template`
     (`module_key`, `field_key`, `field_label`, `field_type`, `is_required`, `is_private`, `options_json`, `sort_order`)
 VALUES
     ('sidejob', 'title',        '副业名称',   'text',     1, 0, NULL, 10),
@@ -59,6 +50,3 @@ VALUES
     ('sidejob', 'tags',         '标签',       'tag',      0, 0, NULL, 120),
     ('sidejob', 'is_private',   '是否私密',   'boolean',  0, 0, NULL, 130);
 
--- ============================================================================
--- END OF V7__sidejob_module.sql
--- ============================================================================

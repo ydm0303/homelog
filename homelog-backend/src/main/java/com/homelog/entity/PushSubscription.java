@@ -13,12 +13,14 @@ import java.time.LocalDateTime;
 @Data
 @EqualsAndHashCode(callSuper = false)
 @Accessors(chain = true)
-@TableName("jj_push_subscription")
+@TableName("homelog_push_subscription")
 public class PushSubscription {
 
+    /** 主键ID */
     @TableId(value = "id", type = IdType.AUTO)
     private Long id;
 
+    /** 订阅所属用户ID */
     @TableField("user_id")
     private Long userId;
 
@@ -38,6 +40,7 @@ public class PushSubscription {
     @TableField("platform")
     private String platform;
 
+    /** 订阅创建时间（插入时自动填充） */
     @TableField(value = "created_at", fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
 }

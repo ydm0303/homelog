@@ -16,18 +16,22 @@ import java.time.LocalDateTime;
 @Data
 @EqualsAndHashCode(callSuper = false)
 @Accessors(chain = true)
-@TableName("jj_space_member")
+@TableName("homelog_space_member")
 public class SpaceMember {
 
+    /** 主键ID */
     @TableId(value = "id", type = IdType.AUTO)
     private Long id;
 
+    /** 所属空间ID */
     @TableField("space_id")
     private Long spaceId;
 
+    /** 成员用户ID */
     @TableField("user_id")
     private Long userId;
 
+    /** 角色：1=owner 2=admin 3=member 4=readonly */
     @TableField("role")
     private Integer role;
 
@@ -39,12 +43,15 @@ public class SpaceMember {
     @TableField("nickname")
     private String nickname;
 
+    /** 是否接收邮件提醒：1=是 0=否 */
     @TableField("receive_mail")
     private Integer receiveMail;
 
+    /** 加入时间（插入时自动填充） */
     @TableField(value = "created_at", fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
 
+    /** 更新时间（插入与更新时自动填充） */
     @TableField(value = "updated_at", fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updatedAt;
 }

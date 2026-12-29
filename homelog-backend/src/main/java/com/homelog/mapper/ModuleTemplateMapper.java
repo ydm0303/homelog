@@ -13,6 +13,6 @@ import java.util.List;
 @Mapper
 public interface ModuleTemplateMapper extends BaseMapper<ModuleTemplate> {
 
-    @Select("SELECT * FROM jj_module_template ORDER BY sort_order, id")
+    @Select("SELECT * FROM homelog_module_template ORDER BY sort_order, id")
     List<ModuleTemplate> selectAllOrdered();
 }

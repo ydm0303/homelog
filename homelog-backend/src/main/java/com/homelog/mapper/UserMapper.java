@@ -12,9 +12,9 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface UserMapper extends BaseMapper<User> {
 
-    @Select("SELECT * FROM jj_user WHERE username = #{username}")
+    @Select("SELECT * FROM homelog_user WHERE username = #{username}")
     User selectByUsername(@Param("username") String username);
 
-    @Select("SELECT * FROM jj_user WHERE email = #{email}")
+    @Select("SELECT * FROM homelog_user WHERE email = #{email}")
     User selectByEmail(@Param("email") String email);
 }

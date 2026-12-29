@@ -23,7 +23,7 @@ import static org.mockito.Mockito.when;
  * 多标识登录（用户名或邮箱）核心解析逻辑单元测试。
  *
  * <p>关注点：无论用 username 还是 email 进来，{@code loadUserByUsername} 都必须归一到
- * 同一条 jj_user 的真实 username，下游 JWT/refresh/改密码才能保持一致身份。
+ * 同一条 homelog_user 的真实 username，下游 JWT/refresh/改密码才能保持一致身份。
  */
 @ExtendWith(MockitoExtension.class)
 class UserDetailsServiceImplTest {

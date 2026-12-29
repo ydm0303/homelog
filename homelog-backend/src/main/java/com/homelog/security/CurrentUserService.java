@@ -90,7 +90,7 @@ public class CurrentUserService {
     /**
      * 写路径专用的当前空间 ID。
      *
-     * <p>{@code jj_record.space_id} / {@code jj_module.space_id} 等列都是 NOT NULL，
+     * <p>{@code homelog_record.space_id} / {@code homelog_module.space_id} 等列都是 NOT NULL，
      * 拿 null 去 insert 会撞成 500 数据库异常，既难排查又会污染错误语义。
      * 写操作前应调用本方法，把「没有可写入的空间」表达成明确的 403。
      *

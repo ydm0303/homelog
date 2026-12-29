@@ -18,7 +18,7 @@ import java.util.List;
 /**
  * 用户认证信息加载服务。
  *
- * <p>从 jj_user 读取账号密码；并为用户生成一个<b>代表性的</b> ROLE_* 权限写入 JWT。
+ * <p>从 homelog_user 读取账号密码；并为用户生成一个<b>代表性的</b> ROLE_* 权限写入 JWT。
  * 注意该权限只是元数据：真正的鉴权由 {@link CurrentUserService} 按请求实时解析
  * 「当前空间 + 该空间内的角色」完成，档位语义统一见 {@link Role}
  * （1=owner 2=admin 3=member 4=readonly）。
@@ -33,7 +33,7 @@ public class UserDetailsServiceImpl implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String identifier) throws UsernameNotFoundException {
-        // 多标识登录：输入含 @ 视为邮箱，否则按用户名查。两者都全表唯一且指向同一条 jj_user，
+        // 多标识登录：输入含 @ 视为邮箱，否则按用户名查。两者都全表唯一且指向同一条 homelog_user，
         // 最终归一到真实的 user.getUsername()，下游 JWT/refresh/改密码全部以 username 为准。
         User user = identifier != null && identifier.contains("@")
                 ? userMapper.selectByEmail(identifier.trim())

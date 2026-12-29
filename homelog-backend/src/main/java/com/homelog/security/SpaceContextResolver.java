@@ -21,7 +21,7 @@ import java.util.List;
  * <ol>
  *   <li>读 {@code X-Space-Id} 请求头；缺失则按兼容策略回落（见下）；</li>
  *   <li>值非法（非正整数）→ 400 语义的拒绝，不放行；</li>
- *   <li>查 {@code jj_space_member(space_id, user_id)}，要求 {@code status=active}
+ *   <li>查 {@code homelog_space_member(space_id, user_id)}，要求 {@code status=active}
  *       ——<b>非成员一律 403</b>，这是多空间开放后的核心闸门；</li>
  *   <li>命中即返回，调用方据此得出当前空间与角色。</li>
  * </ol>

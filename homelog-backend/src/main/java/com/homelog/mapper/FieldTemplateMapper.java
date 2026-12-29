@@ -14,6 +14,6 @@ import java.util.List;
 @Mapper
 public interface FieldTemplateMapper extends BaseMapper<FieldTemplate> {
 
-    @Select("SELECT * FROM jj_field_template WHERE module_key = #{moduleKey} ORDER BY sort_order, id")
+    @Select("SELECT * FROM homelog_field_template WHERE module_key = #{moduleKey} ORDER BY sort_order, id")
     List<FieldTemplate> selectByModuleKey(@Param("moduleKey") String moduleKey);
 }

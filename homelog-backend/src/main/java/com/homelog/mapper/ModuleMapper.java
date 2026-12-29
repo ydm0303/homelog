@@ -14,12 +14,12 @@ import java.util.List;
 @Mapper
 public interface ModuleMapper extends BaseMapper<Module> {
 
-    @Select("SELECT * FROM jj_module WHERE space_id = #{spaceId} AND is_enable = 1 ORDER BY sort_order")
+    @Select("SELECT * FROM homelog_module WHERE space_id = #{spaceId} AND is_enable = 1 ORDER BY sort_order")
     List<Module> selectEnabledBySpaceId(@Param("spaceId")Long spaceId);
 
-    @Select("SELECT * FROM jj_module WHERE space_id = #{spaceId} ORDER BY sort_order")
+    @Select("SELECT * FROM homelog_module WHERE space_id = #{spaceId} ORDER BY sort_order")
     List<Module> selectAllBySpaceId(@Param("spaceId")Long spaceId);
 
-    @Select("SELECT * FROM jj_module WHERE space_id = #{spaceId} AND module_key = #{moduleKey}")
+    @Select("SELECT * FROM homelog_module WHERE space_id = #{spaceId} AND module_key = #{moduleKey}")
     Module selectBySpaceAndKey(@Param("spaceId")Long spaceId,@Param("moduleKey") String moduleKey);
 }

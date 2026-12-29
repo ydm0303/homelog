@@ -17,36 +17,46 @@ import java.time.LocalDateTime;
 @Data
 @EqualsAndHashCode(callSuper = false)
 @Accessors(chain = true)
-@TableName("jj_module_template")
+@TableName("homelog_module_template")
 public class ModuleTemplate {
 
+    /** 主键ID */
     @TableId(value = "id", type = IdType.AUTO)
     private Long id;
 
+    /** 模块稳定标识（drug/todo/note/idoc） */
     @TableField("module_key")
     private String moduleKey;
 
+    /** 默认显示名称 */
     @TableField("name")
     private String name;
 
+    /** 模块类型：内置预制=1 */
     @TableField("module_type")
     private Integer moduleType;
 
+    /** 新空间内是否默认启用 */
     @TableField("is_enable")
     private Integer isEnable;
 
+    /** 是否默认在首页看板展示 */
     @TableField("show_in_home")
     private Integer showInHome;
 
+    /** 默认菜单排序 */
     @TableField("sort_order")
     private Integer sortOrder;
 
+    /** 默认模块级扩展配置(JSON) */
     @TableField("config_json")
     private String configJson;
 
+    /** 创建时间（插入时自动填充） */
     @TableField(value = "created_at", fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
 
+    /** 更新时间（插入与更新时自动填充） */
     @TableField(value = "updated_at", fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updatedAt;
 }

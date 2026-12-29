@@ -20,7 +20,7 @@ import java.time.LocalDateTime;
 @Data
 @EqualsAndHashCode(callSuper = false)
 @Accessors(chain = true)
-@TableName("jj_invitation")
+@TableName("homelog_invitation")
 public class Invitation {
 
     /** 待处理 */
@@ -32,15 +32,19 @@ public class Invitation {
     /** 已撤销（邀请人取消，或因邀请人被移除/降权、空间解散而级联撤销） */
     public static final int STATUS_CANCELLED = 4;
 
+    /** 主键ID */
     @TableId(value = "id", type = IdType.AUTO)
     private Long id;
 
+    /** 被邀请加入的空间ID */
     @TableField("space_id")
     private Long spaceId;
 
+    /** 邀请人用户ID */
     @TableField("inviter_id")
     private Long inviterId;
 
+    /** 被邀请人用户ID（发起时由邮箱解析落库，须为系统已存在账号） */
     @TableField("invitee_id")
     private Long inviteeId;
 
@@ -52,6 +56,7 @@ public class Invitation {
     @TableField("status")
     private Integer status;
 
+    /** 邀请发起时间（插入时自动填充） */
     @TableField(value = "created_at", fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
 
