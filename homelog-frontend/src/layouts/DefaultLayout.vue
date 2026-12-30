@@ -20,7 +20,7 @@
 
         <router-link
           v-for="module in enabledModules"
-          :key="module.id"
+          :key="module.moduleKey"
           :to="`/module/${module.moduleKey}`"
           class="nav-item"
           active-class="active"
@@ -69,7 +69,7 @@
 
         <router-link
           v-for="module in enabledModules"
-          :key="module.id"
+          :key="module.moduleKey"
           :to="`/module/${module.moduleKey}`"
           class="mobile-nav-item"
           active-class="active"
@@ -250,11 +250,6 @@ onMounted(() => {
     if (el && from.fullPath) {
       scrollPositions.set(from.fullPath, el.scrollTop)
     }
-  })
-
-  // 加载启用模块，用于动态渲染侧边菜单（直接进入非模块页时也要有菜单）
-  moduleStore.fetchModules().catch((e) => {
-    console.error('Failed to load modules for sidebar:', e)
   })
 
   // 恢复长辈模式与高对比度设置（设置页负责写入，刷新后由布局恢复全局样式）

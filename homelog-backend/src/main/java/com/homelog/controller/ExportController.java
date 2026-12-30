@@ -34,12 +34,12 @@ public class ExportController {
 
     /**
      * 导出数据
-     * GET /api/export?scope=module&moduleId=1
+     * GET /api/export?scope=module&moduleKey=drug
      * GET /api/export?scope=all
      */
     @GetMapping
     public ResponseEntity<ExportResultVO> export(@Valid ExportRequest request) {
-        log.info("收到数据导出请求：范围={}，模块ID={}", request.getScope(), request.getModuleId());
+        log.info("收到数据导出请求：范围={}，模块={}", request.getScope(), request.getModuleKey());
         ExportResultVO result = exportService.export(request);
         return ResponseEntity.ok(result);
     }

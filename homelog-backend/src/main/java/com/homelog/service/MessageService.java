@@ -2,11 +2,7 @@ package com.homelog.service;
 
 import com.homelog.dto.MessageQueryRequest;
 import com.homelog.entity.Message;
-import com.homelog.entity.Record;
-import com.homelog.entity.Module;
 import com.homelog.mapper.MessageMapper;
-import com.homelog.mapper.RecordMapper;
-import com.homelog.mapper.ModuleMapper;
 import com.homelog.security.CurrentUserService;
 import com.homelog.vo.MessageVO;
 import lombok.RequiredArgsConstructor;
@@ -30,8 +26,7 @@ import java.util.stream.Collectors;
 public class MessageService {
 
     private final MessageMapper messageMapper;
-    private final RecordMapper recordMapper;
-    private final ModuleMapper moduleMapper;
+    private final ModuleRegistry moduleRegistry;
     private final CurrentUserService currentUserService;
 
     /**
@@ -183,7 +178,10 @@ public class MessageService {
     }
 
     /**
-     * 转换为 VO，补充模块/记录信息用于前端跳转
+     * 转换为 VO，补充模块/记录信息用于前端跳转。
+     *
+     * <p>去 EAV 化后 module_key 直接落库（V8 迁移回填），不再反查 record/module 表；
+     * recordTitle 按 module_key 到对应实体表取标题。
      */
     private MessageVO convertToVO(Message message) {
         MessageVO vo = new MessageVO()
@@ -202,14 +200,13 @@ public class MessageService {
                 .setRefId(message.getRefId());
 
         // 补充关联记录信息
-        if (message.getRecordId() != null) {
-            Record record = recordMapper.selectById(message.getRecordId());
-            if (record != null) {
-                vo.setRecordTitle(record.getTitle());
-                Module module = moduleMapper.selectById(record.getModuleId());
-                if (module != null) {
-                    vo.setModuleKey(module.getModuleKey());
-                    vo.setModuleName(module.getName());
+        if (message.getModuleKey() != null) {
+            vo.setModuleKey(message.getModuleKey());
+            ModuleServiceView view = moduleRegistry.byKey(message.getModuleKey());
+            if (view != null) {
+                vo.setModuleName(view.moduleName());
+                if (message.getRecordId() != null) {
+                    vo.setRecordTitle(view.titleOf(message.getSpaceId(), message.getRecordId()));
                 }
             }
         }

@@ -1,13 +1,9 @@
 package com.homelog.service;
 
-import com.homelog.entity.Field;
-import com.homelog.entity.Module;
-import com.homelog.entity.Record;
+import com.homelog.entity.Drug;
 import com.homelog.entity.SpaceMember;
 import com.homelog.entity.User;
-import com.homelog.mapper.FieldMapper;
-import com.homelog.mapper.ModuleMapper;
-import com.homelog.mapper.RecordMapper;
+import com.homelog.mapper.DrugMapper;
 import com.homelog.mapper.SpaceMemberMapper;
 import com.homelog.mapper.UserMapper;
 import com.homelog.security.CurrentUserService;
@@ -24,8 +20,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
@@ -34,27 +28,25 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
  * 药品 CSV 导入服务
  * 固定列头模板：药品名、有效期、存放位置、用法用量、适用症状、禁忌、购买日期、剩余数量、绑定成员邮箱
+ *
+ * <p>去 EAV 化后直接写 {@code homelog_drug} 实体表（不再经过 module/field 元数据）。
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class ImportService {
 
-    private final ModuleMapper moduleMapper;
-    private final FieldMapper fieldMapper;
-    private final RecordMapper recordMapper;
+    private final DrugMapper drugMapper;
     private final SpaceMemberMapper spaceMemberMapper;
     private final UserMapper userMapper;
     private final CurrentUserService currentUserService;
-    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${homelog.storage.local.base-path:./uploads}")
     private String basePath;
@@ -62,12 +54,6 @@ public class ImportService {
     // 药品模块固定列头（按顺序）
     private static final String[] DRUG_CSV_HEADERS = {
             "药品名", "有效期", "存放位置", "用法用量", "适用症状", "禁忌", "购买日期", "剩余数量", "绑定成员邮箱"
-    };
-
-    // 列头到字段 key 的映射
-    private static final String[] DRUG_FIELD_KEYS = {
-            "drug_name", "expire_date", "location", "usage_dosage",
-            "indications", "contraindication", "purchase_date", "quantity", "member_email"
     };
 
     /**
@@ -96,52 +82,32 @@ public class ImportService {
 
         log.info("开始处理 CSV 导入：是否仅预检={}", previewOnly);
 
-        // 获取药品模块
         Long spaceId = currentUserService.getCurrentSpaceId();
-        Module drugModule = null;
-        try {
-            drugModule = moduleMapper.selectBySpaceAndKey(spaceId, "drug");
-        } catch (Exception e) {
-            log.info("数据库查询失败："+e.getMessage());
-            throw new RuntimeException(e);
-        }
-        if (drugModule == null) {
-            throw new RuntimeException("药品模块不存在，请先初始化");
+        if (spaceId == null) {
+            throw new RuntimeException("当前账号未加入任何家庭空间，无法导入");
         }
 
-        // 获取药品模块字段定义（用于验证）
-        List<Field> fields = fieldMapper.selectByModuleId(drugModule.getId());
-        Map<String, Field> fieldMap = fields.stream()
-                .collect(Collectors.toMap(Field::getFieldKey, f -> f));
-
-        // 获取空间成员邮箱映射（用于绑定成员）
+        // 空间成员邮箱映射（用于绑定成员）
         List<SpaceMember> members = spaceMemberMapper.selectBySpaceId(spaceId);
-        Map<String, Long> emailToUserId = members.stream()
-                .collect(Collectors.toMap(
-                        m -> {
-                            User user = userMapper.selectById(m.getUserId());
-                            return user != null ? user.getEmail() : "";
-                        },
-                        m -> m.getUserId()
-                ));
+        Map<String, Long> emailToUserId = new HashMap<>();
+        if (members != null) {
+            for (SpaceMember m : members) {
+                User user = userMapper.selectById(m.getUserId());
+                if (user != null && user.getEmail() != null) {
+                    emailToUserId.put(user.getEmail(), m.getUserId());
+                }
+            }
+        }
 
         try (CSVParser parser = CSVParser.parse(file.getInputStream(), StandardCharsets.UTF_8,
                 CSVFormat.DEFAULT.withFirstRecordAsHeader().withTrim())) {
 
-            // 验证列头
-//            List<String> headers = parser.getHeaderNames();
-//            if (!validateHeaders(headers)) {
-//                throw new RuntimeException("CSV 列头不匹配，期望: " + String.join(",", DRUG_CSV_HEADERS));
-//            }
-
             for (CSVRecord record : parser) {
                 totalRows++;
-                long rowNumLong = record.getRecordNumber() + 1; // 含表头
-                int rowNum = (int) rowNumLong;
+                int rowNum = (int) (record.getRecordNumber() + 1); // 含表头
 
                 try {
-                    // 解析行数据
-                    Map<String, Object> dataJson = parseRow(record, fieldMap, emailToUserId, errors, rowNum);
+                    Drug drug = parseRow(record, emailToUserId, errors, rowNum);
 
                     if (errors.stream().anyMatch(e -> e.getRowNum() == rowNum)) {
                         log.warn("CSV import row {} skipped due to validation errors", rowNum);
@@ -149,8 +115,7 @@ public class ImportService {
                     }
 
                     if (!previewOnly) {
-                        // 正式入库
-                        saveRecord(drugModule.getId(), dataJson);
+                        saveDrug(spaceId, drug);
                     }
                     successCount++;
 
@@ -158,7 +123,7 @@ public class ImportService {
                     log.warn("CSV import row {} failed: {}", rowNum, e.getMessage());
                     errors.add(new ImportErrorVO()
                             .setRowNum(rowNum)
-                            .setRowData(DRUG_CSV_HEADERS) // 简化：记录列头
+                            .setRowData(DRUG_CSV_HEADERS)
                             .setErrorMessage(e.getMessage()));
                 }
             }
@@ -183,134 +148,112 @@ public class ImportService {
     }
 
     /**
-     * 验证 CSV 列头
+     * 解析单行数据为药品实体（含校验；有错误时追加到 errors 并返回 null 字段不完整的实体）
      */
-    private boolean validateHeaders(List<String> headers) {
-        if (headers == null || headers.size() != DRUG_CSV_HEADERS.length) {
-            return false;
+    private Drug parseRow(CSVRecord record, Map<String, Long> emailToUserId,
+                          List<ImportErrorVO> errors, int rowNum) {
+        Drug drug = new Drug();
+
+        // 0: 药品名（必填）
+        String drugName = cell(record, 0);
+        if (drugName.isEmpty()) {
+            errors.add(new ImportErrorVO().setRowNum(rowNum).setErrorMessage("必填字段为空: " + DRUG_CSV_HEADERS[0]));
+        } else {
+            drug.setDrugName(drugName);
         }
-        for (int i = 0; i < DRUG_CSV_HEADERS.length; i++) {
-            if (!DRUG_CSV_HEADERS[i].equals(headers.get(i).trim())) {
-                return false;
-            }
-        }
-        return true;
-    }
 
-    /**
-     * 解析单行数据
-     */
-    private Map<String, Object> parseRow(CSVRecord record, Map<String, Field> fieldMap,
-                                         Map<String, Long> emailToUserId,
-                                         List<ImportErrorVO> errors, int rowNum) {
-
-        Map<String, Object> dataJson = new java.util.HashMap<>();
-
-        for (int i = 0; i < DRUG_FIELD_KEYS.length; i++) {
-            String fieldKey = DRUG_FIELD_KEYS[i];
-            String value = record.get(i); // 按列索引获取
-            Field field = fieldMap.get(fieldKey);
-
-            if (value == null || value.trim().isEmpty()) {
-                // 必填字段校验
-                if (field != null && field.getIsRequired() == 1) {
-                    errors.add(new ImportErrorVO()
-                            .setRowNum(rowNum)
-                            .setErrorMessage("必填字段为空: " + DRUG_CSV_HEADERS[i]));
-                }
-                continue;
-            }
-
-            value = value.trim();
-
-            // 类型转换与校验
+        // 1: 有效期（必填，日期）
+        String expireDate = cell(record, 1);
+        if (expireDate.isEmpty()) {
+            errors.add(new ImportErrorVO().setRowNum(rowNum).setErrorMessage("必填字段为空: " + DRUG_CSV_HEADERS[1]));
+        } else {
             try {
-                switch (fieldKey) {
-                    case "drug_name":
-                    case "location":
-                    case "usage_dosage":
-                    case "indications":
-                    case "contraindication":
-                        dataJson.put(fieldKey, value);
-                        break;
-
-                    case "expire_date":
-                    case "purchase_date":
-                        // 日期格式校验
-                        LocalDate.parse(value, DateTimeFormatter.ISO_LOCAL_DATE);
-                        dataJson.put(fieldKey, value);
-                        break;
-
-                    case "quantity":
-                        // 数字校验
-                        Integer.parseInt(value);
-                        dataJson.put(fieldKey, Integer.parseInt(value));
-                        break;
-
-                    case "member_email":
-                        // 邮箱校验 + 成员存在性校验
-                        if (!value.contains("@")) {
-                            errors.add(new ImportErrorVO()
-                                    .setRowNum(rowNum)
-                                    .setErrorMessage("邮箱格式不正确: " + value));
-                        } else if (!emailToUserId.containsKey(value)) {
-                            errors.add(new ImportErrorVO()
-                                    .setRowNum(rowNum)
-                                    .setErrorMessage("成员不存在: " + value));
-                        } else {
-                            dataJson.put("member_id", emailToUserId.get(value));
-                        }
-                        break;
-
-                    default:
-                        dataJson.put(fieldKey, value);
-                }
+                drug.setExpireDate(LocalDate.parse(expireDate, DateTimeFormatter.ISO_LOCAL_DATE));
             } catch (Exception e) {
-                errors.add(new ImportErrorVO()
-                        .setRowNum(rowNum)
-                        .setErrorMessage(DRUG_CSV_HEADERS[i] + " 格式错误: " + e.getMessage()));
+                errors.add(new ImportErrorVO().setRowNum(rowNum)
+                        .setErrorMessage(DRUG_CSV_HEADERS[1] + " 格式错误: 期望 yyyy-MM-dd"));
             }
         }
 
-        return dataJson;
+        // 2-5: 文本列
+        drug.setLocation(cell(record, 2));
+        drug.setUsageDosage(cell(record, 3));
+        drug.setIndications(cell(record, 4));
+        drug.setContraindication(cell(record, 5));
+
+        // 6: 购买日期（日期）
+        String purchaseDate = cell(record, 6);
+        if (!purchaseDate.isEmpty()) {
+            try {
+                drug.setPurchaseDate(LocalDate.parse(purchaseDate, DateTimeFormatter.ISO_LOCAL_DATE));
+            } catch (Exception e) {
+                errors.add(new ImportErrorVO().setRowNum(rowNum)
+                        .setErrorMessage(DRUG_CSV_HEADERS[6] + " 格式错误: 期望 yyyy-MM-dd"));
+            }
+        }
+
+        // 7: 剩余数量（整数）
+        String quantity = cell(record, 7);
+        if (!quantity.isEmpty()) {
+            try {
+                drug.setQuantity(Integer.parseInt(quantity));
+            } catch (Exception e) {
+                errors.add(new ImportErrorVO().setRowNum(rowNum)
+                        .setErrorMessage(DRUG_CSV_HEADERS[7] + " 格式错误: 期望整数"));
+            }
+        }
+
+        // 8: 绑定成员邮箱
+        String memberEmail = cell(record, 8);
+        if (!memberEmail.isEmpty()) {
+            if (!memberEmail.contains("@")) {
+                errors.add(new ImportErrorVO().setRowNum(rowNum)
+                        .setErrorMessage("邮箱格式不正确: " + memberEmail));
+            } else if (!emailToUserId.containsKey(memberEmail)) {
+                errors.add(new ImportErrorVO().setRowNum(rowNum)
+                        .setErrorMessage("成员不存在: " + memberEmail));
+            } else {
+                drug.setMemberId(emailToUserId.get(memberEmail));
+            }
+        }
+
+        return drug;
+    }
+
+    private static String cell(CSVRecord record, int index) {
+        if (index >= record.size()) {
+            return "";
+        }
+        String value = record.get(index);
+        return value == null ? "" : value.trim();
     }
 
     /**
-     * 保存记录
+     * 保存药品记录（标题=药品名；提醒日期=有效期；与 EAV 版导入行为一致）
      */
-    private void saveRecord(Long moduleId, Map<String, Object> dataJson) {
-        Long spaceId = currentUserService.getCurrentSpaceId();
+    private void saveDrug(Long spaceId, Drug parsed) {
         Long currentUserId = currentUserService.getCurrentUserId();
 
-        // 处理提醒日期（使用有效期）
-        LocalDate remindDate = null;
-        if (dataJson.containsKey("expire_date")) {
-            remindDate = LocalDate.parse((String) dataJson.get("expire_date"), DateTimeFormatter.ISO_LOCAL_DATE);
-        }
+        Drug record = new Drug();
+        record.setSpaceId(spaceId);
+        record.setCreatorId(currentUserId);
+        record.setTitle(parsed.getDrugName());
+        record.setRemindDate(parsed.getExpireDate());
+        record.setIsPrivate(0);
+        record.setTags(null);
+        record.setDrugName(parsed.getDrugName());
+        record.setExpireDate(parsed.getExpireDate());
+        record.setLocation(parsed.getLocation());
+        record.setUsageDosage(parsed.getUsageDosage());
+        record.setIndications(parsed.getIndications());
+        record.setContraindication(parsed.getContraindication());
+        record.setPurchaseDate(parsed.getPurchaseDate());
+        record.setQuantity(parsed.getQuantity());
+        record.setMemberId(parsed.getMemberId());
+        record.setCreatedAt(LocalDateTime.now());
+        record.setUpdatedAt(LocalDateTime.now());
 
-        // 处理私密字段
-        int isPrivate = 0;
-        if (dataJson.containsKey("is_private")) {
-            isPrivate = Boolean.TRUE.equals(dataJson.get("is_private")) ? 1 : 0;
-        }
-
-        // 构建标题（使用药品名）
-        String title = (String) dataJson.getOrDefault("drug_name", "药品记录");
-
-        Record record = new Record()
-                .setSpaceId(spaceId)
-                .setModuleId(moduleId)
-                .setTitle(title)
-                .setCreatorId(currentUserId)
-                .setIsPrivate(isPrivate)
-                .setTags(null)
-                .setRemindDate(remindDate)
-                .setDataJson(toJsonString(dataJson))
-                .setImagesJson("[]")
-                .setCreatedAt(LocalDateTime.now())
-                .setUpdatedAt(LocalDateTime.now());
-
-        recordMapper.insert(record);
+        drugMapper.insert(record);
     }
 
     /**
@@ -343,14 +286,6 @@ public class ImportService {
         } catch (IOException e) {
             log.error("Generate error CSV failed", e);
             return null;
-        }
-    }
-
-    private String toJsonString(Map<String, Object> map) {
-        try {
-            return objectMapper.writeValueAsString(map);
-        } catch (Exception e) {
-            return "{}";
         }
     }
 }

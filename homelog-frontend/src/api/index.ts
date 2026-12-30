@@ -192,90 +192,62 @@ export const authApi = {
     api.post('/auth/password/update', { oldPassword, newPassword })
 }
 
-// ============ 记录相关 API ============
-export const recordApi = {
-  /** 列表查询 GET /api/records/list?moduleId=xxx&page=1&size=20&keyword=&tag=... */
-  list: (params: {
-    moduleId: number
-    page?: number
-    size?: number
-    keyword?: string
-    tag?: string
-    startDate?: string
-    endDate?: string
-    creator?: string
-    privateOnly?: boolean
-  }) =>
-    api.get('/records/list', { params }),
+// ============ 模块记录 API（去 EAV 化：每模块独立 CRUD，路径前缀 /api/{moduleKey}） ============
 
-  /** 标签聚合 GET /api/records/tags?moduleId=xxx（moduleId 可选） */
-  tags: (moduleId?: number) =>
-    api.get('/records/tags', { params: moduleId ? { moduleId } : {} }),
-
-  /** 详情查询 GET /api/records/detail?recordId=xxx&moduleId=xxx */
-  detail: (recordId: number, moduleId: number) =>
-    api.get('/records/detail', { params: { recordId, moduleId } }),
-
-  /** 创建记录 POST /api/records/create */
-  create: (data: {
-    moduleId: number
-    title?: string
-    dataJson: Record<string, any>
-    imagesJson?: string[]
-    tags?: string
-    remindDate?: string
-  }) =>
-    api.post('/records/create', data),
-
-  /** 更新记录 POST /api/records/update */
-  update: (data: {
-    recordId: number
-    moduleId: number
-    title?: string
-    dataJson?: Record<string, any>
-    imagesJson?: string[]
-    tags?: string
-    remindDate?: string
-  }) =>
-    api.post('/records/update', data),
-
-  /** 删除记录 POST /api/records/delete */
-  delete: (recordId: number, moduleId: number) =>
-    api.post('/records/delete', { recordId, moduleId })
+/** list 接口查询参数（PLAN-B-SPEC §2；startDate/endDate 按 created_at 过滤） */
+export interface ModuleListParams {
+  page?: number
+  size?: number
+  keyword?: string
+  tag?: string
+  startDate?: string
+  endDate?: string
+  creator?: string
+  privateOnly?: boolean
 }
 
-// ============ 元数据相关 API ============
-export const metaApi = {
-  /** 获取启用的模块列表 GET /api/meta/modules/list */
-  getModules: () =>
-    api.get('/meta/modules/list'),
+export interface ModuleApi {
+  /** 列表查询 GET /api/{moduleKey}/list */
+  list: (params?: ModuleListParams) => Promise<any>
+  /** 详情查询 GET /api/{moduleKey}/detail?recordId=xxx（无权限/不存在 → 404） */
+  detail: (recordId: number) => Promise<any>
+  /** 标签聚合 GET /api/{moduleKey}/tags */
+  tags: () => Promise<any>
+  /** 创建记录 POST /api/{moduleKey}/create（扁平字段 body） */
+  create: (data: Record<string, any>) => Promise<any>
+  /** 更新记录 POST /api/{moduleKey}/update（{id, ...扁平字段}） */
+  update: (data: Record<string, any>) => Promise<any>
+  /** 删除记录 POST /api/{moduleKey}/delete（{id}） */
+  remove: (id: number) => Promise<any>
+}
 
-  /** 获取所有模块（管理员）GET /api/meta/modules/all */
-  getAllModules: () =>
-    api.get('/meta/modules/all'),
+/** 模块 API 工厂：moduleKey ∈ drug/todo/note/idoc/sidejob */
+export function createModuleApi(moduleKey: string): ModuleApi {
+  return {
+    list: (params) => api.get(`/${moduleKey}/list`, { params }),
+    detail: (recordId) => api.get(`/${moduleKey}/detail`, { params: { recordId } }),
+    tags: () => api.get(`/${moduleKey}/tags`),
+    create: (data) => api.post(`/${moduleKey}/create`, data),
+    update: (data) => api.post(`/${moduleKey}/update`, data),
+    remove: (id) => api.post(`/${moduleKey}/delete`, { id })
+  }
+}
 
-  /** 获取单个模块详情 GET /api/meta/modules/detail?moduleId=xxx */
-  getModule: (moduleId: number) =>
-    api.get('/meta/modules/detail', { params: { moduleId } }),
+export const drugApi = createModuleApi('drug')
+export const todoApi = createModuleApi('todo')
+export const noteApi = createModuleApi('note')
+export const idocApi = createModuleApi('idoc')
+export const sidejobApi = createModuleApi('sidejob')
 
-  /** 更新模块 POST /api/meta/modules/update */
-  updateModule: (data: {
-    moduleId: number
-    name?: string
-    isEnable?: number
-    showInHome?: number
-    sortOrder?: number
-    configJson?: string
-  }) =>
-    api.post('/meta/modules/update', data),
-
-  /** 创建自定义模块 POST /api/meta/modules/create */
-  createModule: (data: { name: string; moduleKey: string; sortOrder?: number }) =>
-    api.post('/meta/modules/create', data),
-
-  /** 删除自定义模块 POST /api/meta/modules/delete?moduleId=xxx */
-  deleteModule: (moduleId: number) =>
-    api.post('/meta/modules/delete', null, { params: { moduleId } })
+/** 按 moduleKey 取模块 API（带缓存，避免重复构造） */
+const moduleApiCache = new Map<string, ModuleApi>()
+export function getModuleApi(moduleKey: string): ModuleApi {
+  let found = moduleApiCache.get(moduleKey)
+  if (!found) {
+    found = createModuleApi(moduleKey)
+    moduleApiCache.set(moduleKey, found)
+  }
+  return found
 }
 
 // ============ 空间/成员相关 API ============
@@ -341,8 +313,8 @@ export const invitationApi = {
 
 // ============ 导出/导入相关 API ============
 export const exportApi = {
-  /** 导出数据 GET /api/export/all?scope=module&moduleId=xxx */
-  exportAll: (params: { scope: 'module' | 'all'; moduleId?: number }) =>
+  /** 导出数据 GET /api/export/all?scope=module&moduleKey=xxx */
+  exportAll: (params: { scope: 'module' | 'all'; moduleKey?: string }) =>
     api.get('/export/all', { params, responseType: 'blob' }),
 
   /** 药品 CSV 导入 POST /api/import/drug/csv */
@@ -393,10 +365,10 @@ export const dashboardApi = {
 
 // ============ 全局搜索 API ============
 export const searchApi = {
-  /** 全局搜索 GET /api/search?q=xxx&moduleId=&tag=&page=1&size=20 */
+  /** 全局搜索 GET /api/search?q=xxx&moduleKey=&tag=&page=1&size=20（沿用 SearchController 现有路径与参数） */
   global: (params: {
     q: string
-    moduleId?: number
+    moduleKey?: string
     tag?: string
     page?: number
     size?: number

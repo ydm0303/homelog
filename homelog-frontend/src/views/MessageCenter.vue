@@ -103,7 +103,7 @@
                 size="small"
                 effect="plain"
               >
-                {{ scope.row.moduleName }}
+                {{ getModuleName(scope.row.moduleKey) }}
               </el-tag>
               <el-button
                 link
@@ -233,6 +233,7 @@ import AppCard from '@/components/ui/AppCard.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import { formatDateTime as formatDateTimeSafe } from '@/utils/date'
 import { getModuleTagType } from '@/utils/module'
+import { getModuleName } from '@/config/modules'
 import { useIsMobile } from '@/composables/useMediaQuery'
 
 const router = useRouter()

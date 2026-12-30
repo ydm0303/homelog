@@ -1,14 +1,11 @@
 package com.homelog.task;
 
+import com.homelog.entity.BaseRecord;
 import com.homelog.entity.Message;
-import com.homelog.entity.Module;
-import com.homelog.entity.Record;
 import com.homelog.entity.Space;
 import com.homelog.entity.SpaceMember;
 import com.homelog.entity.User;
 import com.homelog.mapper.MessageMapper;
-import com.homelog.mapper.ModuleMapper;
-import com.homelog.mapper.RecordMapper;
 import com.homelog.mapper.SpaceMapper;
 import com.homelog.mapper.SpaceMemberMapper;
 import com.homelog.mapper.UserMapper;
@@ -16,6 +13,8 @@ import com.homelog.security.Role;
 import com.homelog.security.SpaceMembershipReader;
 import com.homelog.service.MailService;
 import com.homelog.service.MessageType;
+import com.homelog.service.ModuleRegistry;
+import com.homelog.service.ModuleServiceView;
 import com.homelog.service.PushService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,22 +34,21 @@ import java.util.stream.Collectors;
 
 /**
  * 定时提醒任务
- * 每天 08:00 扫描即将到期的记录，写入消息中心并发送邮件
+ * 每天 08:00 扫描即将到期的记录，写入消息中心并发送邮件。
+ *
+ * <p>去 EAV 化后逐张实体表（homelog_drug/todo/note/idoc/sidejob）扫描 remind_date；
+ * 消息落库时携带 module_key，前端跳转不再需要反查模块。
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class RemindTask {
 
-    /** 模块 key 查不到时的占位值，仅用于内部判空，不会拼进跳转链接 */
-    private static final String MODULE_KEY_UNKNOWN = "unknown";
-
-    private final RecordMapper recordMapper;
+    private final ModuleRegistry moduleRegistry;
     private final SpaceMapper spaceMapper;
     private final SpaceMemberMapper spaceMemberMapper;
     private final UserMapper userMapper;
     private final MessageMapper messageMapper;
-    private final ModuleMapper moduleMapper;
     private final MailService mailService;
     private final PushService pushService;
 
@@ -64,8 +62,6 @@ public class RemindTask {
      * 每天 08:00 执行到期扫描
      *
      * <p>步 3 起支持多空间，故这里<b>遍历所有正常状态的空间</b>逐个处理。
-     * 早期实现把 space_id 写死成 1，单空间时代成立；新家庭空间产生后，
-     * 除最早那一个家以外所有人的到期提醒都会静默失效 —— 属于必须随步 3 一起改的连带缺陷。
      */
     @Scheduled(cron = "0 0 8 * * ?")
     @Transactional
@@ -107,9 +103,6 @@ public class RemindTask {
 
     /**
      * 手动触发的到期扫描（测试接口专用）。
-     *
-     * <p>与 {@link #scanDueRecords()} 走同一套业务逻辑，区别在于<b>同步返回统计结果</b>而非只打日志，
-     * 便于在不等早上 8 点的情况下当场验证"配置对不对、能不能发出去、命中几条、发给谁"。
      *
      * @return 含空间数、命中记录数、发送邮件数、跳过数、异常摘要的报告
      */
@@ -157,12 +150,6 @@ public class RemindTask {
 
     private void scanSpaceForTest(Long spaceId, int leadDays, LocalDate targetDate,
                                   int[] counters, List<String> errors) {
-        List<Record> dueRecords = recordMapper.selectDueRecords(spaceId, targetDate.toString());
-        if (dueRecords.isEmpty()) {
-            return;
-        }
-        counters[0] += dueRecords.size();
-
         List<SpaceMember> members = spaceMemberMapper.selectBySpaceId(spaceId);
         List<SpaceMember> mailMembers = members.stream()
                 .filter(SpaceMembershipReader::isActive)
@@ -175,42 +162,41 @@ public class RemindTask {
                 .collect(Collectors.toMap(User::getId, u -> u));
 
         int noEmailCount = 0;
-        for (Record record : dueRecords) {
-            Module module = record.getModuleId() != null ? moduleMapper.selectById(record.getModuleId()) : null;
-            String typeLabel = module != null && module.getName() != null ? module.getName() : "记录";
-            String moduleKey = module != null && module.getModuleKey() != null
-                    ? module.getModuleKey() : MODULE_KEY_UNKNOWN;
-            String title = record.getTitle() != null ? record.getTitle() : "未命名记录";
-            String emailJumpUrl = toAbsoluteUrl(buildRecordPath(moduleKey, record));
-
-            String content;
-            if (leadDays == 0) {
-                content = String.format("【%s】%s 今天到期！", typeLabel, title);
-            } else if (leadDays == 1) {
-                content = String.format("【%s】%s 明天到期，请注意！", typeLabel, title);
-            } else {
-                content = String.format("【%s】%s 将在 %d 天后到期（%s）", typeLabel, title, leadDays, targetDate);
+        for (ModuleServiceView view : moduleRegistry.all()) {
+            List<BaseRecord> dueRecords = view.dueEntities(spaceId, targetDate);
+            if (dueRecords.isEmpty()) {
+                continue;
             }
+            counters[0] += dueRecords.size();
 
-            boolean isPrivate = record.getIsPrivate() != null && record.getIsPrivate() == 1;
-            for (SpaceMember member : mailMembers) {
-                if (isPrivate && !Role.canSeePrivate(member.getRole())) {
-                    counters[2]++;
-                    continue;
-                }
-                User user = userMap.get(member.getUserId());
-                if (user == null) {
-                    // 开启了邮件提醒但没有有效邮箱 —— 这是最常见的"配置了却收不到"原因
-                    counters[2]++;
-                    noEmailCount++;
-                    continue;
-                }
-                try {
-                    sendRemindEmail(user, record, leadDays, targetDate, content, typeLabel, emailJumpUrl);
-                    counters[1]++;
-                } catch (Exception e) {
-                    counters[2]++;
-                    errors.add(String.format("发送给 %s 失败：%s", user.getEmail(), e.getMessage()));
+            String typeLabel = view.moduleName();
+            String moduleKey = view.moduleKey();
+
+            for (BaseRecord record : dueRecords) {
+                String title = record.getTitle() != null ? record.getTitle() : "未命名记录";
+                String emailJumpUrl = toAbsoluteUrl(buildRecordPath(moduleKey, record.getId()));
+                String content = buildContent(typeLabel, title, leadDays, targetDate);
+
+                boolean isPrivate = record.getIsPrivate() != null && record.getIsPrivate() == 1;
+                for (SpaceMember member : mailMembers) {
+                    if (isPrivate && !Role.canSeePrivate(member.getRole())) {
+                        counters[2]++;
+                        continue;
+                    }
+                    User user = userMap.get(member.getUserId());
+                    if (user == null) {
+                        // 开启了邮件提醒但没有有效邮箱 —— 这是最常见的"配置了却收不到"原因
+                        counters[2]++;
+                        noEmailCount++;
+                        continue;
+                    }
+                    try {
+                        sendRemindEmail(user, title, leadDays, targetDate, content, typeLabel, emailJumpUrl);
+                        counters[1]++;
+                    } catch (Exception e) {
+                        counters[2]++;
+                        errors.add(String.format("发送给 %s 失败：%s", user.getEmail(), e.getMessage()));
+                    }
                 }
             }
         }
@@ -223,16 +209,6 @@ public class RemindTask {
      * 处理单个家庭空间的到期记录。
      */
     private void processSpace(Long spaceId, int leadDays, LocalDate targetDate) {
-        List<Record> dueRecords = recordMapper.selectDueRecords(spaceId, targetDate.toString());
-
-        if (dueRecords.isEmpty()) {
-            log.debug("未发现符合条件的到期记录：spaceId={}, 提前天数={}, 日期={}", spaceId, leadDays, targetDate);
-            return;
-        }
-
-        log.info("发现到期记录：spaceId={}, 数量={}, 提前天数={}, 日期={}",
-                spaceId, dueRecords.size(), leadDays, targetDate);
-
         // 获取该空间内开启邮件提醒的在籍成员
         List<SpaceMember> members = spaceMemberMapper.selectBySpaceId(spaceId);
         List<SpaceMember> mailMembers = members.stream()
@@ -246,53 +222,50 @@ public class RemindTask {
                 .filter(u -> u != null && u.getEmail() != null && !u.getEmail().isEmpty())
                 .collect(Collectors.toMap(User::getId, u -> u));
 
-        // 为每条记录创建消息并发送邮件
-        for (Record record : dueRecords) {
-            processRecord(spaceId, record, leadDays, targetDate, members, mailMembers, userMap);
+        // 逐模块表扫描到期记录
+        for (ModuleServiceView view : moduleRegistry.all()) {
+            List<BaseRecord> dueRecords = view.dueEntities(spaceId, targetDate);
+            if (dueRecords.isEmpty()) {
+                continue;
+            }
+            log.info("发现到期记录：spaceId={}, 模块={}, 数量={}, 提前天数={}, 日期={}",
+                    spaceId, view.moduleKey(), dueRecords.size(), leadDays, targetDate);
+            for (BaseRecord record : dueRecords) {
+                processRecord(spaceId, view, record, leadDays, targetDate, members, mailMembers, userMap);
+            }
         }
     }
 
     /**
      * 处理单条到期记录
      */
-    private void processRecord(Long spaceId, Record record, int leadDays, LocalDate targetDate,
+    private void processRecord(Long spaceId, ModuleServiceView view, BaseRecord record,
+                               int leadDays, LocalDate targetDate,
                                List<SpaceMember> members, List<SpaceMember> mailMembers, Map<Long, User> userMap) {
-
-        // 模块只查一次：显示名用于文案/邮件，module_key 用于拼跳转链接
-        Module module = record.getModuleId() != null ? moduleMapper.selectById(record.getModuleId()) : null;
-        String typeLabel = module != null && module.getName() != null ? module.getName() : "记录";
-        String moduleKey = module != null && module.getModuleKey() != null
-                ? module.getModuleKey() : MODULE_KEY_UNKNOWN;
-
+        String typeLabel = view.moduleName();
+        String moduleKey = view.moduleKey();
         String title = record.getTitle() != null ? record.getTitle() : "未命名记录";
-        log.info("正在处理到期记录：记录ID={}，标题={}，提前天数={}", record.getId(), title, leadDays);
+        log.info("正在处理到期记录：模块={}，记录ID={}，标题={}，提前天数={}", moduleKey, record.getId(), title, leadDays);
 
-        String recordPath = buildRecordPath(moduleKey, record);
+        String recordPath = buildRecordPath(moduleKey, record.getId());
         String emailJumpUrl = toAbsoluteUrl(recordPath);
 
-        // 构建消息内容
-        String content;
-        if (leadDays == 0) {
-            content = String.format("【%s】%s 今天到期！", typeLabel, title);
-        } else if (leadDays == 1) {
-            content = String.format("【%s】%s 明天到期，请注意！", typeLabel, title);
-        } else {
-            content = String.format("【%s】%s 将在 %d 天后到期（%s）", typeLabel, title, leadDays, targetDate);
-        }
+        String content = buildContent(typeLabel, title, leadDays, targetDate);
 
         // 为每个开启邮件提醒的成员创建消息
-        // 私密记录仅管理档（owner/admin）可见（与 RecordService.canViewRecord 一致），避免标题/内容泄露给非管理档
+        // 私密记录仅管理档（owner/admin）可见（与 BaseModuleService.canView 一致），避免标题/内容泄露给非管理档
         boolean isPrivate = record.getIsPrivate() != null && record.getIsPrivate() == 1;
         for (SpaceMember member : mailMembers) {
             if (isPrivate && !Role.canSeePrivate(member.getRole())) {
                 continue;
             }
 
-            // 写入消息中心
+            // 写入消息中心（module_key 落库，前端跳转不再反查）
             Message message = new Message()
                     .setSpaceId(spaceId)
                     .setUserId(member.getUserId())
                     .setRecordId(record.getId())
+                    .setModuleKey(moduleKey)
                     .setType(MessageType.REMIND)
                     .setContent(content)
                     .setIsRead(0)
@@ -302,15 +275,12 @@ public class RemindTask {
             // 发送邮件（异步非阻塞）
             User user = userMap.get(member.getUserId());
             if (user != null) {
-                sendRemindEmail(user, record, leadDays, targetDate, content, typeLabel, emailJumpUrl);
+                sendRemindEmail(user, title, leadDays, targetDate, content, typeLabel, emailJumpUrl);
             }
         }
 
         // Web Push 推送：独立通道，不依赖邮件开关（用户是否订阅即其自身开关）。
-        // 遍历空间内全部在籍成员并复用上面的私密过滤规则；每用户独立 try-catch，
-        // pushToUser 自身已按订阅吞异常，这里的兜底只为防 DB 查询等其它异常冒泡。
-        // 载荷里给<b>站内路径</b>而非绝对 URL：SW 有已打开窗口时走 postMessage → router.push(url)，
-        // Vue Router 需要的是路由路径；只有无窗口时才 clients.openWindow()，相对路径按 SW 作用域解析，同样可用。
+        // 载荷里给<b>站内路径</b>而非绝对 URL：SW 有已打开窗口时走 postMessage → router.push(url)。
         for (SpaceMember member : members) {
             if (!SpaceMembershipReader.isActive(member)) {
                 continue;
@@ -327,16 +297,24 @@ public class RemindTask {
         }
     }
 
+    private String buildContent(String typeLabel, String title, int leadDays, LocalDate targetDate) {
+        if (leadDays == 0) {
+            return String.format("【%s】%s 今天到期！", typeLabel, title);
+        }
+        if (leadDays == 1) {
+            return String.format("【%s】%s 明天到期，请注意！", typeLabel, title);
+        }
+        return String.format("【%s】%s 将在 %d 天后到期（%s）", typeLabel, title, leadDays, targetDate);
+    }
+
     /**
      * 发送提醒邮件。
      *
      * <p>typeLabel 与 jumpUrl 由调用方算好传入 —— 本方法会被每个收件人各调一次，
      * 内部再查库就是 成员数×记录数 次重复查询。
      */
-    private void sendRemindEmail(User user, Record record, int leadDays, LocalDate targetDate, String content,
-                                 String typeLabel, String jumpUrl) {
-        String title = record.getTitle() != null ? record.getTitle() : "未命名记录";
-
+    private void sendRemindEmail(User user, String title, int leadDays, LocalDate targetDate,
+                                 String content, String typeLabel, String jumpUrl) {
         String subject = String.format("【家记提醒】%s", content);
         String htmlBody = "<!DOCTYPE html>\n" +
                 "<html>\n" +
@@ -380,18 +358,10 @@ public class RemindTask {
      * 记录详情页在 SPA 内的<b>路径</b>，形如 {@code /module/drug/12}。
      *
      * <p><b>不能再拼 hash</b>：前端路由是 history 模式（{@code createWebHistory} +
-     * nginx {@code try_files $uri $uri/ /index.html} 回退），而 {@code createWebHistory}
-     * 会整段忽略 URL 的 hash 部分。早先写死的 {@code /#/module/xxx/12} 点开只会停在首页，
-     * 看不到那条到期记录 —— 邮件与 Web Push 两条通道此前都中招，故一并修正。
-     *
-     * <p>模块 key 缺失时退回首页 {@code "/"}：与其打开一个必然加载失败的详情页，
-     * 不如让用户至少落在首页。
+     * nginx {@code try_files $uri $uri/ /index.html} 回退）。
      */
-    private String buildRecordPath(String moduleKey, Record record) {
-        if (MODULE_KEY_UNKNOWN.equals(moduleKey)) {
-            return "/";
-        }
-        return String.format("/module/%s/%d", moduleKey, record.getId());
+    private String buildRecordPath(String moduleKey, Long recordId) {
+        return String.format("/module/%s/%d", moduleKey, recordId);
     }
 
     /**

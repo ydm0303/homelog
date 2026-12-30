@@ -4,7 +4,7 @@
 
 - **Java 8** (已安装：`java version "1.8.0_281"`)
 - **Maven 3.6+** (已安装)
-- **MySQL 8.0** (已运行，已执行 `db/migration/V1__init.sql`)
+- **MySQL 8.0** (已运行；后端首次启动时 Flyway 会自动执行 `homelog-backend/src/main/resources/db/migration/` 下的 V1~V9)
 - **Node.js 18+** (需安装)
 - **pnpm 10+** (随 Node.js 安装后可用 `corepack enable` 启用；项目统一使用 pnpm)
 
@@ -277,10 +277,9 @@ docker-compose up -d
 
 ```
 HomeLog/
-├── db/migration/V1__init.sql          # 数据库初始化脚本
 ├── homelog-backend/                   # Spring Boot 2.7.18 后端
 │   ├── src/main/java/com/homelog/     # Java 源码
-│   ├── src/main/resources/            # 配置文件
+│   ├── src/main/resources/            # 配置文件 + db/migration（Flyway V1~V9）
 │   ├── pom.xml                        # Maven 配置
 │   └── Dockerfile                     # 后端镜像
 ├── homelog-frontend/                  # Vue 3 前端
@@ -306,16 +305,13 @@ HomeLog/
 | 刷新 Token | `/api/auth/refresh` | POST |
 | 获取用户信息 | `/api/auth/detail` | GET |
 | 修改密码 | `/api/auth/password/update` | POST |
-| 获取启用模块 | `/api/meta/modules/list` | GET |
-| 获取所有模块 | `/api/meta/modules/all` | GET |
-| 更新模块 | `/api/meta/modules/update` | POST |
-| 创建模块 | `/api/meta/modules/create` | POST |
-| 删除模块 | `/api/meta/modules/delete` | POST |
-| 记录列表 | `/api/records/list` | GET |
-| 记录详情 | `/api/records/detail` | GET |
-| 创建记录 | `/api/records/create` | POST |
-| 更新记录 | `/api/records/update` | POST |
-| 删除记录 | `/api/records/delete` | POST |
+| 模块列表（5 个内置模块） | `/api/{module}/list`（module = drug/todo/note/idoc/sidejob） | GET |
+| 模块标签聚合 | `/api/{module}/tags` | GET |
+| 记录详情 | `/api/{module}/detail?recordId=xxx` | GET |
+| 创建记录 | `/api/{module}/create`（扁平字段 body） | POST |
+| 更新记录 | `/api/{module}/update`（`{id, ...字段}`） | POST |
+| 删除记录 | `/api/{module}/delete`（`{id}`） | POST |
+| 首页聚合 | `/api/dashboard/summary` | GET |
 | **消息列表** | `/api/messages` | GET |
 | **未读数** | `/api/messages/unread-count` | GET |
 | **标记已读** | `/api/messages/{id}/read` | PUT |

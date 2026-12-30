@@ -108,6 +108,47 @@
           </article>
         </div>
       </section>
+
+      <section class="soft-card overdue-card">
+        <header class="card-header">
+          <div class="title-wrap">
+            <div class="mini-icon red"><el-icon><WarningFilled /></el-icon></div>
+            <div class="title-copy">
+              <h2>已过期</h2>
+              <small>逾期的提醒，尽快处理</small>
+            </div>
+          </div>
+        </header>
+
+        <div v-if="!loading && overdueList.length === 0" class="empty-state">
+          <div class="empty-figure">
+            <EmptyIllustration variant="alert" :size="170" />
+          </div>
+          <h3>没有已过期项目</h3>
+          <p>保持得很好，所有提醒都在有效期内</p>
+        </div>
+
+        <div v-else class="simple-list">
+          <article
+            v-for="item in overdueList"
+            :key="`${item.moduleKey}-${item.id}`"
+            class="simple-item"
+            role="button"
+            tabindex="0"
+            @click="goToDetail(item)"
+            @keyup.enter="goToDetail(item)"
+          >
+            <span class="module-badge" :class="getModuleColorClass(item.moduleKey)">{{ item.moduleName }}</span>
+            <div class="simple-item-body">
+              <h3>{{ item.title || getFirstFieldValue(item) }}</h3>
+              <p>{{ getRecordSummary(item) }}</p>
+            </div>
+            <span class="expire-badge danger">
+              {{ getExpiringLabel(item.remindDate) }}
+            </span>
+          </article>
+        </div>
+      </section>
     </div>
 
     <div v-loading="loading" class="panel-grid lower-grid">
@@ -126,10 +167,9 @@
             placeholder="筛选模块"
             size="small"
             class="filter-select"
-            @change="fetchRecentRecords"
           >
             <el-option label="全部模块" value="" />
-            <el-option v-for="module in enabledModules" :key="module.id" :label="module.name" :value="module.moduleKey" />
+            <el-option v-for="module in enabledModules" :key="module.moduleKey" :label="module.name" :value="module.moduleKey" />
           </el-select>
         </header>
 
@@ -194,7 +234,7 @@
 
         <div v-show="!shortcutCollapsed" class="shortcut-body">
           <div class="shortcut-grid">
-            <button v-for="module in homeModules" :key="module.id" class="shortcut-item" type="button" @click="goToModule(module.moduleKey)">
+            <button v-for="module in homeModules" :key="module.moduleKey" class="shortcut-item" type="button" @click="goToModule(module.moduleKey)">
               <span class="shortcut-icon" :class="module.moduleKey">
                 <el-icon><component :is="getModuleIcon(module.moduleKey)" /></el-icon>
               </span>
@@ -215,7 +255,7 @@
 
     <el-dialog v-model="showCreateDialog" title="选择要新增的记录类型" width="500px" :before-close="handleCreateDialogClose">
       <div class="module-select-grid">
-        <div v-for="module in enabledModules" :key="module.id" class="module-select-item" :class="{ selected: createDialogModule === module.moduleKey }" @click="createDialogModule = module.moduleKey">
+        <div v-for="module in enabledModules" :key="module.moduleKey" class="module-select-item" :class="{ selected: createDialogModule === module.moduleKey }" @click="createDialogModule = module.moduleKey">
           <div class="module-select-icon" :class="module.moduleKey">
             <el-icon><component :is="getModuleIcon(module.moduleKey)" /></el-icon>
           </div>
@@ -235,31 +275,43 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useModuleStore } from '@/stores/module'
-import { recordApi, dashboardApi } from '@/api'
-import { Checked, AlarmClock, Clock, Sunny, ArrowLeft, ArrowUp, ArrowDown } from '@element-plus/icons-vue'
+import { dashboardApi } from '@/api'
+import { Checked, AlarmClock, Clock, Sunny, ArrowLeft, ArrowUp, ArrowDown, WarningFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import dayjs from 'dayjs'
 import { formatDateTime, dayDiffFromToday } from '@/utils/date'
 import { getModuleIcon, getModuleColorClass } from '@/utils/module'
+import { getModuleDef } from '@/config/modules'
 import EmptyIllustration from '@/components/ui/EmptyIllustration.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import type { ModuleVO, TodoVO } from '@/types'
+
+/** summary.recent 条目会附带前端计算的 summary 文本 */
+type RecentRecord = ModuleVO & { summary?: string }
 
 const router = useRouter()
 const authStore = useAuthStore()
 const moduleStore = useModuleStore()
 
 // 响应式状态
-const todoList = ref<any[]>([])
-const expiringList = ref<any[]>([])
-const recentRecords = ref<any[]>([])
+const todoList = ref<TodoVO[]>([])
+const expiringList = ref<ModuleVO[]>([])
+const overdueList = ref<ModuleVO[]>([])
+const recentRecords = ref<RecentRecord[]>([])
 const recentModuleFilter = ref('')
 const loading = ref(false)
 
 // 最近记录初始展示条数，超出则折叠为「展开全部」
 const RECENT_LIMIT = 6
 const recentExpanded = ref(false)
+// 模块筛选为纯客户端过滤（summary.recent 已含全部模块记录，条目带 moduleKey）
+const filteredRecentRecords = computed(() =>
+  recentModuleFilter.value
+    ? recentRecords.value.filter(r => r.moduleKey === recentModuleFilter.value)
+    : recentRecords.value
+)
 const visibleRecentRecords = computed(() =>
-  recentExpanded.value ? recentRecords.value : recentRecords.value.slice(0, RECENT_LIMIT)
+  recentExpanded.value ? filteredRecentRecords.value : filteredRecentRecords.value.slice(0, RECENT_LIMIT)
 )
 
 const showCreateDialog = ref(false)
@@ -301,7 +353,6 @@ onMounted(async () => {
   refreshNow()
   clockTimer = setInterval(refreshNow, 1000)
 
-  await moduleStore.fetchModules()
   await fetchDashboardData()
 })
 
@@ -310,6 +361,7 @@ async function fetchDashboardData() {
   try {
     todoList.value = []
     expiringList.value = []
+    overdueList.value = []
     recentRecords.value = []
 
     // 首页聚合接口：一次请求拿待办、到期、最近记录
@@ -318,6 +370,7 @@ async function fetchDashboardData() {
 
     todoList.value = summary.todos || []
     expiringList.value = summary.expiring || []
+    overdueList.value = summary.overdue || []
     recentRecords.value = (summary.recent || []).map((record: any) => ({
       ...record,
       summary: getRecordSummary(record)
@@ -330,27 +383,6 @@ async function fetchDashboardData() {
   }
 }
 
-async function fetchRecentRecords() {
-  recentRecords.value = []
-  recentExpanded.value = false
-  for (const module of enabledModules.value) {
-    if (recentModuleFilter.value && module.moduleKey !== recentModuleFilter.value) continue
-    try {
-      const response = await recordApi.list({
-        moduleId: module.id,
-        page: 1,
-        size: 3
-      })
-      const records = response.data?.data || []
-      recentRecords.value.push(...records.map((r: any) => ({ ...r, moduleKey: module.moduleKey, moduleName: module.name })))
-    } catch (e) {
-      console.error(e)
-    }
-  }
-  recentRecords.value.sort((a, b) => dayjs(b.createdAt).diff(dayjs(a.createdAt)))
-  recentRecords.value = recentRecords.value.slice(0, RECENT_LIMIT * 2)
-}
-
 function goToModule(moduleKey: string) {
   router.push(`/module/${moduleKey}`)
 }
@@ -359,22 +391,31 @@ function goToDetail(record: any) {
   router.push(`/module/${record.moduleKey}/${record.id}`)
 }
 
-function getFirstFieldValue(record: any) {
-  if (!record.dataJson) return ''
-  const keys = Object.keys(record.dataJson)
-  if (keys.length === 0) return ''
-  const val = record.dataJson[keys[0]]
-  return typeof val === 'string' ? val.substring(0, 30) : String(val).substring(0, 30)
+/** 取记录第一个非空详情字段值（扁平 VO，无 dataJson） */
+function getFirstFieldValue(record: any): string {
+  const def = getModuleDef(record.moduleKey)
+  if (!def) return ''
+  for (const field of def.detailFields) {
+    const val = record[field.key]
+    if (val !== null && val !== undefined && val !== '') {
+      return String(val).substring(0, 30)
+    }
+  }
+  return ''
 }
 
-function getRecordSummary(record: any) {
+function getRecordSummary(record: any): string {
   if (record.summary) return record.summary
-  if (!record.dataJson) return '家里的点滴，认真记好每一刻。'
-  const text = Object.values(record.dataJson).filter((value) => typeof value === 'string').join(' ')
+  const def = getModuleDef(record.moduleKey)
+  if (!def) return '家里的点滴，认真记好每一刻。'
+  const text = def.detailFields
+    .map(field => record[field.key])
+    .filter((value): value is string => typeof value === 'string' && value.length > 0)
+    .join(' ')
   return text ? text.slice(0, 80) : '家里的点滴，认真记好每一刻。'
 }
 
-function getExpiringLabel(remindDate: string) {
+function getExpiringLabel(remindDate: string | null) {
   const diff = dayDiffFromToday(remindDate)
   if (diff === null) return '日期未知'
   if (diff < 0) return '已过期'
@@ -383,7 +424,7 @@ function getExpiringLabel(remindDate: string) {
   return `${diff}天后到期`
 }
 
-function getExpiringClass(remindDate: string) {
+function getExpiringClass(remindDate: string | null) {
   const diff = dayDiffFromToday(remindDate)
   if (diff === null) return ''
   if (diff <= 0) return 'danger'
@@ -506,8 +547,8 @@ onUnmounted(() => {
 }
 
 .upper-grid {
-  // 今日待办承载计数胶囊，横向空间需求更大，故比「即将到期」更宽
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  // 今日待办承载计数胶囊，横向空间需求更大；「即将到期」「已过期」等宽
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
   margin-bottom: 20px;
 }
 
@@ -563,6 +604,11 @@ onUnmounted(() => {
   &.blue {
     background: rgba($module-note, 0.12);
     color: $module-note;
+  }
+
+  &.red {
+    background: rgba($danger-color, 0.12);
+    color: $danger-text;
   }
 }
 

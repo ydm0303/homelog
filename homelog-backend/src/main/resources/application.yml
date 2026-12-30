@@ -6,8 +6,9 @@ spring:
   # 可切换为 local / dev / prod
   profiles:
     active: local
-  # Flyway 数据库版本迁移：应用启动时自动执行 db/migration 下的 V1~V7 脚本
-  # （建表/加列/种子数据；V1~V2 已在历史库执行过，checksum 已固化，勿再修改）
+  # Flyway 数据库版本迁移：应用启动时自动执行 db/migration 下的 V1~V9 脚本
+  # （V1~V7 建表/加列/种子数据；V8 建 5 张实体表并迁移数据；V9 删除 EAV 旧表）
+  # 历史脚本 checksum 已固化，勿再修改
   flyway:
     enabled: true
     encoding: UTF-8

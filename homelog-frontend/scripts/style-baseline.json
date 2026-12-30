@@ -6,11 +6,9 @@
   "src/views/Settings.vue": 23,
   "src/views/MessageCenter.vue": 16,
   "src/layouts/AuthLayout.vue": 14,
-  "src/components/DynamicFieldRenderer.vue": 11,
   "src/views/Register.vue": 9,
   "src/views/Forbidden.vue": 8,
   "src/views/NotFound.vue": 8,
   "src/App.vue": 4,
-  "src/views/RecordEdit.vue": 4,
   "src/views/Login.vue": 2
 }

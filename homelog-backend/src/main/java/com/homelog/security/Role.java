@@ -20,7 +20,6 @@ package com.homelog.security;
  * <p>权限语义按决策 D3（member 沿用现状：可新增、可改自己创建的、不能删任何东西）：
  * <ul>
  *   <li>{@link #canManageMembers}  owner / admin</li>
- *   <li>{@link #canManageModule}   owner / admin</li>
  *   <li>{@link #canSeePrivate}     owner / admin</li>
  *   <li>{@link #canWrite}          owner / admin / member</li>
  *   <li>{@link #ownContentOnly}    member（只能改自己创建的）</li>
@@ -107,11 +106,6 @@ public final class Role {
     /** 能否指派 / 移除管理员档成员——<b>仅 owner</b>（决策：任何角色不能授予高于自身的角色） */
     public static boolean canAppointAdmin(Integer role) {
         return isOwner(role);
-    }
-
-    /** 能否管理模块与字段配置（启用/禁用、别名、排序、增删自定义模块） */
-    public static boolean canManageModule(Integer role) {
-        return isAdmin(role);
     }
 
     /** 能否看到私密内容：私密记录本体、私密字段值、privateOnly 筛选 */

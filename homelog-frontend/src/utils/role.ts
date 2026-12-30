@@ -80,11 +80,6 @@ export function canAppointAdmin(role: number | null | undefined): boolean {
   return isOwner(role)
 }
 
-/** 可管理模块与字段配置 */
-export function canManageModule(role: number | null | undefined): boolean {
-  return isAdmin(role)
-}
-
 /** 可见私密内容（私密记录 / 私密字段 / privateOnly 筛选） */
 export function canSeePrivate(role: number | null | undefined): boolean {
   return isAdmin(role)

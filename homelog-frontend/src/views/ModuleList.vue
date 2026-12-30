@@ -64,7 +64,6 @@
         />
       </div>
 
-
       <!-- 待办专属：完成状态快捷筛选 tab -->
       <div v-if="isTodoModule" class="todo-tabs">
         <el-segmented
@@ -131,13 +130,13 @@
             <div class="mobile-record-top">
               <el-checkbox
                 v-if="isTodoModule"
-                :model-value="record.dataJson?.checked === true"
+                :model-value="(record as TodoVO).checked === true"
                 :disabled="!canEdit(record)"
                 class="mobile-check"
                 @click.stop
                 @change="(val: any) => toggleChecked(record, val === true)"
               />
-              <span class="mobile-record-title" :class="{ 'title-done': isTodoModule && record.dataJson?.checked === true }">{{ record.title || getDisplayValue(record) }}</span>
+              <span class="mobile-record-title" :class="{ 'title-done': isTodoModule && (record as TodoVO).checked === true }">{{ record.title || getDisplayValue(record) }}</span>
               <span
                 v-if="record.remindDate"
                 class="remind-tag"
@@ -148,7 +147,7 @@
             </div>
             <p class="mobile-record-summary">{{ getDisplayValue(record) || '暂无摘要' }}</p>
             <p v-if="isSidejobModule" class="mobile-record-sidejob">
-              <span v-if="record.dataJson?.status" class="sidejob-status-text">{{ sidejobStatusLabel(record.dataJson.status) }}</span>
+              <span v-if="(record as SidejobVO).status" class="sidejob-status-text">{{ sidejobStatusLabel((record as SidejobVO).status!) }}</span>
               <span class="sidejob-net" :class="getNetIncome(record) >= 0 ? 'is-profit' : 'is-loss'">
                 净利 {{ getNetIncomeText(record) }}
               </span>
@@ -186,111 +185,110 @@
           <el-table-column v-if="isTodoModule" label="" width="48" align="center">
             <template #default="scope">
               <el-checkbox
-                :model-value="scope.row.dataJson?.checked === true"
-                :disabled="!canEdit(scope.row)"
+                :model-value="scope.row.checked === true"
+                :disabled="!canEdit(scope.row as ModuleVO)"
                 @click.stop
-                @change="(val: any) => toggleChecked(scope.row, val === true)"
+                @change="(val: any) => toggleChecked(scope.row as ModuleVO, val === true)"
               />
             </template>
           </el-table-column>
 
-          <el-table-column :label="isDrugModule ? '药品名' : '记录'" min-width="260">
+          <!-- 数据列由 MODULE_DEFS[moduleKey].listColumns 驱动 -->
+          <el-table-column
+            v-for="col in listColumns"
+            :key="col.prop"
+            :label="col.label"
+            :width="col.width"
+          >
             <template #default="scope">
-              <div class="record-cell">
-                <span class="record-title">{{ scope.row.title || getDisplayValue(scope.row) }}</span>
-                <span v-if="isDrugModule" class="record-summary">{{ getDrugSummary(scope.row) || '暂无摘要' }}</span>
-                <span v-else class="record-summary">{{ getDisplayValue(scope.row) || '暂无摘要' }}</span>
+              <!-- 药品名：标题 + 摘要（用法用量/适用症状） -->
+              <div v-if="col.prop === 'drugName'" class="record-cell">
+                <span class="record-title">{{ scope.row.drugName }}</span>
+                <span class="record-summary">{{ getDrugSummary(scope.row as ModuleVO) || '暂无摘要' }}</span>
               </div>
-            </template>
-          </el-table-column>
 
-          <el-table-column v-if="isSidejobModule" label="进度 / 收支" width="170">
-            <template #default="scope">
-              <div class="sidejob-cell">
+              <!-- 有效期：日期 + 过期状态 -->
+              <div v-else-if="col.prop === 'expireDate'" class="expiry-cell" :class="expiryClass(scope.row as ModuleVO)">
+                <template v-if="getExpireDate(scope.row as ModuleVO)">
+                  <span class="expiry-date">{{ formatDateSafe(getExpireDate(scope.row as ModuleVO)!, 'YYYY-MM-DD') }}</span>
+                  <span class="expiry-status">{{ expiryText(scope.row as ModuleVO) }}</span>
+                </template>
+                <span v-else class="cell-muted">—</span>
+              </div>
+
+              <!-- 库存：数量 + 单位 + 缺货/不足标记 -->
+              <div v-else-if="col.prop === 'quantity'" class="stock-cell" :class="getStockState(scope.row as ModuleVO)">
+                <span class="stock-qty">
+                  {{ getDrugStock(scope.row as ModuleVO) }}<span class="stock-unit">{{ getDrugUnit(scope.row as ModuleVO) }}</span>
+                </span>
+                <el-tag v-if="getStockState(scope.row as ModuleVO) === 'out'" size="small" type="danger" effect="dark">缺货</el-tag>
+                <el-tag v-else-if="getStockState(scope.row as ModuleVO) === 'low'" size="small" type="warning" effect="dark">库存不足</el-tag>
+              </div>
+
+              <!-- 副业进度/收支：状态 tag + 净利 -->
+              <div v-else-if="col.prop === 'status' && isSidejobModule" class="sidejob-cell">
                 <el-tag
-                  v-if="scope.row.dataJson?.status"
+                  v-if="scope.row.status"
                   size="small"
-                  :type="sidejobStatusType(scope.row.dataJson.status)"
+                  :type="sidejobStatusType(scope.row.status)"
                   effect="light"
                 >
-                  {{ sidejobStatusLabel(scope.row.dataJson.status) }}
+                  {{ sidejobStatusLabel(scope.row.status) }}
                 </el-tag>
                 <span
                   class="sidejob-net"
-                  :class="getNetIncome(scope.row) >= 0 ? 'is-profit' : 'is-loss'"
+                  :class="getNetIncome(scope.row as ModuleVO) >= 0 ? 'is-profit' : 'is-loss'"
                 >
-                  净利 {{ getNetIncomeText(scope.row) }}
+                  净利 {{ getNetIncomeText(scope.row as ModuleVO) }}
                 </span>
               </div>
-            </template>
-          </el-table-column>
 
-          <el-table-column v-if="!isDrugModule" label="标签" width="180">
-            <template #default="scope">
-              <div v-if="scope.row.tags" class="tag-list">
-                <el-tag
-                  v-for="tag in scope.row.tags.split(',')"
-                  :key="tag"
-                  size="small"
-                  effect="plain"
-                >
-                  {{ tag }}
-                </el-tag>
+              <!-- 标签列 -->
+              <div v-else-if="col.type === 'tag'" class="tag-list">
+                <template v-if="scope.row.tags">
+                  <el-tag
+                    v-for="tag in scope.row.tags.split(',')"
+                    :key="tag"
+                    size="small"
+                    effect="plain"
+                  >
+                    {{ tag }}
+                  </el-tag>
+                </template>
+                <span v-else class="cell-muted">—</span>
               </div>
-              <span v-else class="cell-muted">—</span>
-            </template>
-          </el-table-column>
 
-          <el-table-column v-if="isDrugModule" label="有效期" width="150">
-            <template #default="scope">
-              <div v-if="getExpireDate(scope.row)" class="expiry-cell" :class="expiryClass(scope.row)">
-                <span class="expiry-date">{{ formatDateSafe(getExpireDate(scope.row), 'YYYY-MM-DD') }}</span>
-                <span class="expiry-status">{{ expiryText(scope.row) }}</span>
-              </div>
-              <span v-else class="cell-muted">—</span>
-            </template>
-          </el-table-column>
-
-          <el-table-column v-if="isDrugModule" label="库存" width="120">
-            <template #default="scope">
-              <div class="stock-cell" :class="getStockState(scope.row)">
-                <span class="stock-qty">
-                  {{ getDrugStock(scope.row) }}<span class="stock-unit">{{ getDrugUnit(scope.row) }}</span>
-                </span>
-                <el-tag v-if="getStockState(scope.row) === 'out'" size="small" type="danger" effect="dark">缺货</el-tag>
-                <el-tag v-else-if="getStockState(scope.row) === 'low'" size="small" type="warning" effect="dark">库存不足</el-tag>
-              </div>
-            </template>
-          </el-table-column>
-
-          <el-table-column v-if="isDrugModule" label="存放位置" width="120">
-            <template #default="scope">
-              <span class="cell-muted">{{ recordLocation(scope.row) || '—' }}</span>
-            </template>
-          </el-table-column>
-
-          <el-table-column v-if="!isDrugModule" label="提醒" width="120">
-            <template #default="scope">
+              <!-- 提醒日期：药丸样式 + 过期/临近变色 -->
               <span
-                v-if="scope.row.remindDate"
+                v-else-if="col.prop === 'remindDate'"
                 class="remind-tag"
-                :class="getRemindClass(scope.row.remindDate)"
+                :class="scope.row.remindDate ? getRemindClass(scope.row.remindDate) : ''"
               >
-                {{ formatDate(scope.row.remindDate) }}
+                <template v-if="scope.row.remindDate">{{ formatDate(scope.row.remindDate) }}</template>
+                <template v-else>—</template>
               </span>
-              <span v-else class="cell-muted">—</span>
-            </template>
-          </el-table-column>
 
-          <el-table-column v-if="!isDrugModule" prop="creatorName" label="创建人" width="100">
-            <template #default="scope">
-              <span class="cell-muted">{{ scope.row.creatorName }}</span>
-            </template>
-          </el-table-column>
+              <!-- 创建时间 -->
+              <span v-else-if="col.prop === 'createdAt'" class="cell-muted">
+                {{ formatDateTime(scope.row.createdAt) }}
+              </span>
 
-          <el-table-column v-if="!isDrugModule" label="创建时间" width="150">
-            <template #default="scope">
-              <span class="cell-muted">{{ formatDateTime(scope.row.createdAt) }}</span>
+              <!-- 创建人 -->
+              <span v-else-if="col.prop === 'creatorName'" class="cell-muted">
+                {{ scope.row.creatorName }}
+              </span>
+
+              <!-- 其他日期列 -->
+              <span v-else-if="col.type === 'date'" class="cell-muted">
+                <template v-if="scope.row[col.prop]">{{ formatDateSafe(scope.row[col.prop]) }}</template>
+                <template v-else>—</template>
+              </span>
+
+              <!-- 默认文本列 -->
+              <span v-else class="cell-muted">
+                <template v-if="scope.row[col.prop]">{{ scope.row[col.prop] }}</template>
+                <template v-else>—</template>
+              </span>
             </template>
           </el-table-column>
 
@@ -298,13 +296,13 @@
             <template #default="scope">
               <div class="row-actions" @click.stop>
                 <el-tooltip content="查看详情" placement="top" :show-after="300">
-                  <el-button text circle class="action-btn" aria-label="查看详情" @click="goToDetail(scope.row)">
+                  <el-button text circle class="action-btn" aria-label="查看详情" @click="goToDetail(scope.row as ModuleVO)">
                     <el-icon><View /></el-icon>
                   </el-button>
                 </el-tooltip>
 
-                <el-tooltip v-if="canEdit(scope.row)" content="编辑" placement="top" :show-after="300">
-                  <el-button text circle class="action-btn" aria-label="编辑" @click="goToEdit(scope.row)">
+                <el-tooltip v-if="canEdit(scope.row as ModuleVO)" content="编辑" placement="top" :show-after="300">
+                  <el-button text circle class="action-btn" aria-label="编辑" @click="goToEdit(scope.row as ModuleVO)">
                     <el-icon><Edit /></el-icon>
                   </el-button>
                 </el-tooltip>
@@ -315,7 +313,7 @@
                   </el-button>
                   <template #dropdown>
                     <el-dropdown-menu>
-                      <el-dropdown-item @click="togglePrivate(scope.row, scope.row.isPrivate === 0)">
+                      <el-dropdown-item @click="togglePrivate(scope.row as ModuleVO, scope.row.isPrivate === 0)">
                         <el-icon>
                           <Lock v-if="scope.row.isPrivate === 0" />
                           <Unlock v-else />
@@ -323,9 +321,9 @@
                         {{ scope.row.isPrivate === 0 ? '设为私密' : '取消私密' }}
                       </el-dropdown-item>
                       <el-dropdown-item
-                        v-if="canDelete(scope.row)"
+                        v-if="canDelete(scope.row as ModuleVO)"
                         class="danger-item"
-                        @click="handleDelete(scope.row)"
+                        @click="handleDelete(scope.row as ModuleVO)"
                       >
                         <el-icon><Delete /></el-icon>
                         删除
@@ -461,7 +459,7 @@
         </EmptyState>
       </div>
 
-      <!-- 分页（药品/待办模块拉全量，无需分页） -->
+      <!-- 分页（药品/待办/副业模块拉全量，无需分页） -->
       <div class="pagination" v-if="!isDrugModule && !isTodoModule && !isSidejobModule && total > pageSize">
         <el-pagination
           :current-page="page"
@@ -478,11 +476,13 @@
 </template>
 
 <script setup lang="ts">
+// 模块列表壳：列/标签/新增按钮由 @/config/modules 的 MODULE_DEFS[moduleKey] 驱动，
+// 数据走 getModuleApi(moduleKey)；记录为扁平 VO（无 dataJson）。
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { useModuleStore } from '@/stores/module'
-import { recordApi } from '@/api'
+import { getModuleApi } from '@/api'
+import { getModuleDef } from '@/config/modules'
 import {
   Search, Plus, ArrowDown, ArrowUp, View, Edit, Delete, Lock, Unlock,
   User, Document, Clock, MoreFilled
@@ -495,22 +495,23 @@ import { formatDate as formatDateSafe, formatDateTime as formatDateTimeSafe, day
 import { getModuleIcon, getModuleTagType } from '@/utils/module'
 import { getExpiryState } from '@/utils/drug'
 import { useIsMobile } from '@/composables/useMediaQuery'
+import type { ModuleFieldDef, ListColumnDef } from '@/config/modules'
+import type { ModuleVO, DrugVO, TodoVO, SidejobVO } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-const moduleStore = useModuleStore()
 
 // 路由参数
 const currentModuleKey = computed(() => route.params.moduleKey as string)
 
 // 响应式状态
-const records = ref<any[]>([])
+const records = ref<ModuleVO[]>([])
 const loading = ref(false)
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
-const DRUG_LIST_MAX = 1000 // 药箱体量小，一次拉全量做客户端过期筛选/计数
+const FULL_LIST_MAX = 1000 // 药箱/待办/副业体量小，一次拉全量做客户端筛选/计数
 const searchKeyword = ref('')
 const selectedTag = ref('')
 const viewMode = ref('list')
@@ -528,10 +529,11 @@ const todoFilter = ref<'all' | 'open' | 'done'>('all')
 const sidejobFilter = ref<'all' | 'active' | 'paused' | 'done'>('all')
 const allTags = ref<string[]>([])
 
-const currentModule = computed(() => moduleStore.getModuleByKey(currentModuleKey.value))
-const currentModuleName = computed(() => currentModule.value?.name || '')
-const currentModuleId = computed(() => currentModule.value?.id)
-const fields = computed(() => currentModule.value?.fields || [])
+// 静态模块定义（无请求）
+const currentModuleDef = computed(() => getModuleDef(currentModuleKey.value))
+const currentModuleName = computed(() => currentModuleDef.value?.name || '')
+const listColumns = computed<ListColumnDef[]>(() => currentModuleDef.value?.listColumns || [])
+const detailFields = computed<ModuleFieldDef[]>(() => currentModuleDef.value?.detailFields || [])
 const isDrugModule = computed(() => currentModuleKey.value === 'drug')
 const isTodoModule = computed(() => currentModuleKey.value === 'todo')
 const isSidejobModule = computed(() => currentModuleKey.value === 'sidejob')
@@ -541,14 +543,14 @@ const isSidejobModule = computed(() => currentModuleKey.value === 'sidejob')
 const displayRecords = computed(() => {
   if (isTodoModule.value) {
     let list = [...records.value]
-    if (todoFilter.value === 'open') list = list.filter(r => r.dataJson?.checked !== true)
-    else if (todoFilter.value === 'done') list = list.filter(r => r.dataJson?.checked === true)
+    if (todoFilter.value === 'open') list = list.filter(r => (r as TodoVO).checked !== true)
+    else if (todoFilter.value === 'done') list = list.filter(r => (r as TodoVO).checked === true)
     list.sort((a, b) => {
-      const aDone = a.dataJson?.checked === true ? 1 : 0
-      const bDone = b.dataJson?.checked === true ? 1 : 0
+      const aDone = (a as TodoVO).checked === true ? 1 : 0
+      const bDone = (b as TodoVO).checked === true ? 1 : 0
       if (aDone !== bDone) return aDone - bDone
-      const da = a.dataJson?.due_date || ''
-      const db = b.dataJson?.due_date || ''
+      const da = (a as TodoVO).dueDate || ''
+      const db = (b as TodoVO).dueDate || ''
       if (!da && !db) return 0
       if (!da) return 1
       if (!db) return -1
@@ -559,15 +561,15 @@ const displayRecords = computed(() => {
   if (isSidejobModule.value) {
     let list = [...records.value]
     if (sidejobFilter.value !== 'all') {
-      list = list.filter(r => (r.dataJson?.status || '') === sidejobFilter.value)
+      list = list.filter(r => ((r as SidejobVO).status || '') === sidejobFilter.value)
     }
     const rank: Record<string, number> = { active: 0, paused: 1, done: 2 }
     list.sort((a, b) => {
-      const ra = rank[a.dataJson?.status] ?? 3
-      const rb = rank[b.dataJson?.status] ?? 3
+      const ra = rank[(a as SidejobVO).status || ''] ?? 3
+      const rb = rank[(b as SidejobVO).status || ''] ?? 3
       if (ra !== rb) return ra - rb
-      const da = a.dataJson?.start_date || ''
-      const db = b.dataJson?.start_date || ''
+      const da = (a as SidejobVO).startDate || ''
+      const db = (b as SidejobVO).startDate || ''
       return db.localeCompare(da)
     })
     return list
@@ -609,7 +611,7 @@ const expiryFilterOptions = computed(() => [
 const todoCounts = computed(() => {
   const counts = { all: records.value.length, open: 0, done: 0 }
   records.value.forEach((r) => {
-    if (r.dataJson?.checked === true) counts.done++
+    if ((r as TodoVO).checked === true) counts.done++
     else counts.open++
   })
   return counts
@@ -625,8 +627,8 @@ const todoFilterOptions = computed(() => [
 const sidejobCounts = computed(() => {
   const counts = { all: records.value.length, active: 0, paused: 0, done: 0 }
   records.value.forEach((r) => {
-    const s = r.dataJson?.status
-    if (s === 'active' || s === 'paused' || s === 'done') counts[s as 'active' | 'paused' | 'done']++
+    const s = (r as SidejobVO).status
+    if (s === 'active' || s === 'paused' || s === 'done') counts[s]++
   })
   return counts
 })
@@ -676,10 +678,8 @@ const pageDescription = computed(() =>
   total.value > 0 ? `共 ${total.value} 条记录` : '查看和管理这个模块下的所有记录'
 )
 
-onMounted(async () => {
-  // 必须先加载模块列表，否则刷新页面时 currentModuleId 仍为空会被误判为模块不存在
-  await moduleStore.fetchModules()
-  await loadModule()
+onMounted(() => {
+  loadModule()
 })
 
 // 同一组件在 /module/a 与 /module/b 之间切换时路由不会重建组件，需手动重新加载
@@ -689,27 +689,26 @@ watch(currentModuleKey, (key) => {
   loadModule()
 })
 
-async function loadModule() {
-  if (!currentModuleId.value) {
-    ElMessage.error('模块不存在或已禁用')
+function loadModule() {
+  if (!currentModuleDef.value) {
+    ElMessage.error('模块不存在')
     router.push('/')
     return
   }
 
-  await fetchRecords()
-  await fetchAllTags()
+  fetchRecords()
+  fetchAllTags()
 }
 
 async function fetchRecords() {
-  if (!currentModuleId.value) return
+  if (!currentModuleDef.value) return
 
   loading.value = true
   try {
     const isFullFetch = isDrugModule.value || isTodoModule.value || isSidejobModule.value
-    const params: any = {
-      moduleId: currentModuleId.value,
+    const params: Record<string, any> = {
       page: isFullFetch ? 1 : page.value,
-      size: isFullFetch ? DRUG_LIST_MAX : pageSize.value
+      size: isFullFetch ? FULL_LIST_MAX : pageSize.value
     }
 
     if (searchKeyword.value) params.keyword = searchKeyword.value
@@ -721,7 +720,7 @@ async function fetchRecords() {
     if (filterCreator.value.trim()) params.creator = filterCreator.value.trim()
     if (showPrivateOnly.value) params.privateOnly = true
 
-    const response = await recordApi.list(params)
+    const response = await getModuleApi(currentModuleKey.value).list(params)
     const body = response.data || {}
     records.value = body.data || []
     total.value = body.total ?? records.value.length
@@ -734,9 +733,8 @@ async function fetchRecords() {
 }
 
 async function fetchAllTags() {
-  if (!currentModuleId.value) return
   try {
-    const response = await recordApi.tags(currentModuleId.value)
+    const response = await getModuleApi(currentModuleKey.value).tags()
     allTags.value = Array.isArray(response.data) ? response.data : []
   } catch (e) {
     console.error(e)
@@ -767,28 +765,25 @@ function handleCreate() {
   router.push(`/module/${currentModuleKey.value}/create`)
 }
 
-function goToDetail(record: any) {
+function goToDetail(record: ModuleVO) {
   router.push(`/module/${currentModuleKey.value}/${record.id}`)
 }
 
-function goToEdit(record: any) {
+function goToEdit(record: ModuleVO) {
   router.push(`/module/${currentModuleKey.value}/${record.id}/edit`)
 }
 
-function canEdit(record: any) {
+function canEdit(record: ModuleVO) {
   if (isReadonly.value) return false
   if (isAdmin.value) return true
   return record.creatorId === authStore.user?.id
 }
 
-function canDelete(_record: any) {
+function canDelete(_record: ModuleVO) {
   return isAdmin.value
 }
 
-async function handleDelete(record: any) {
-  const moduleId = currentModuleId.value
-  if (!moduleId) return
-
+async function handleDelete(record: ModuleVO) {
   try {
     await ElMessageBox.confirm('确定要删除这条记录吗？删除后不可恢复', '确认删除', {
       confirmButtonText: '删除',
@@ -796,7 +791,7 @@ async function handleDelete(record: any) {
       type: 'warning',
       confirmButtonClass: 'el-button--danger'
     })
-    await recordApi.delete(record.id, moduleId)
+    await getModuleApi(currentModuleKey.value).remove(record.id)
     ElMessage.success('删除成功')
     fetchRecords()
   } catch (e: any) {
@@ -804,16 +799,20 @@ async function handleDelete(record: any) {
   }
 }
 
-async function togglePrivate(record: any, isPrivate: boolean) {
-  const moduleId = currentModuleId.value
-  if (!moduleId) return
+/** 后端 update 为整份字段覆盖：把当前 VO 展开为请求体，再叠加要改的字段 */
+function toUpdatePayload(record: ModuleVO, overrides: Record<string, any> = {}) {
+  const payload: Record<string, any> = { ...(record as any), ...overrides }
+  ;['spaceId', 'moduleKey', 'moduleName', 'creatorId', 'creatorName', 'createdAt', 'updatedAt'].forEach(
+    key => delete payload[key]
+  )
+  return payload
+}
 
+async function togglePrivate(record: ModuleVO, isPrivate: boolean) {
   try {
-    await recordApi.update({
-      recordId: record.id,
-      moduleId,
-      dataJson: { ...record.dataJson, is_private: isPrivate }
-    })
+    await getModuleApi(currentModuleKey.value).update(
+      toUpdatePayload(record, { isPrivate: isPrivate ? 1 : 0 })
+    )
     ElMessage.success(isPrivate ? '已设为私密' : '已取消私密')
     fetchRecords()
   } catch {
@@ -821,17 +820,10 @@ async function togglePrivate(record: any, isPrivate: boolean) {
   }
 }
 
-async function toggleChecked(record: any, checked: boolean) {
-  const moduleId = currentModuleId.value
-  if (!moduleId) return
-
+async function toggleChecked(record: ModuleVO, checked: boolean) {
   try {
-    await recordApi.update({
-      recordId: record.id,
-      moduleId,
-      dataJson: { ...record.dataJson, checked }
-    })
-    record.dataJson.checked = checked
+    await getModuleApi(currentModuleKey.value).update(toUpdatePayload(record, { checked }))
+    ;(record as TodoVO).checked = checked
     if (todoFilter.value !== 'all') fetchRecords()
   } catch {
     ElMessage.error('操作失败')
@@ -855,34 +847,43 @@ function resetFilter() {
   fetchRecords()
 }
 
-function getDisplayValue(record: any): string {
-  if (!record.dataJson) return ''
-  const keys = Object.keys(record.dataJson)
-  if (keys.length === 0) return ''
-  // 优先显示第一个非系统字段
-  for (const key of keys) {
-    if (!['is_private'].includes(key)) {
-      const val = record.dataJson[key]
-      return typeof val === 'string' ? val.substring(0, 50) : String(val).substring(0, 50)
+/** 列表摘要：药品优先用法用量/适用症状；其余取第一个非空详情字段 */
+function getDisplayValue(record: ModuleVO): string {
+  if (isDrugModule.value) {
+    const drug = record as DrugVO
+    return (drug.usageDosage || drug.indications || '').substring(0, 50)
+  }
+  for (const field of detailFields.value) {
+    const val = (record as Record<string, any>)[field.key]
+    if (val !== null && val !== undefined && val !== '') {
+      return String(val).substring(0, 50)
     }
   }
   return ''
 }
 
-function getDisplayFields(record: any): Record<string, any> {
-  if (!record.dataJson) return {}
+/** 卡片/时间轴视图的字段预览（前 3 个非空详情字段，select 值翻译为中文 label） */
+function getDisplayFields(record: ModuleVO): Record<string, any> {
   const result: Record<string, any> = {}
   let count = 0
-  for (const [key, val] of Object.entries(record.dataJson)) {
-    if (!['is_private'].includes(key) && count < 3) {
-      // 查找字段标签
-      const field = fields.value.find(f => f.fieldKey === key)
-      const label = field?.fieldLabel || key
-      result[label] = typeof val === 'string' ? val.substring(0, 30) : String(val).substring(0, 30)
-      count++
-    }
+  for (const field of detailFields.value) {
+    if (count >= 3) break
+    const val = (record as Record<string, any>)[field.key]
+    if (val === null || val === undefined || val === '') continue
+    result[field.label] = formatDisplayFieldValue(field, val)
+    count++
   }
   return result
+}
+
+function formatDisplayFieldValue(field: ModuleFieldDef, val: any): string {
+  if (field.type === 'select') {
+    const opt = (field.options || []).find(o => String(o.value) === String(val))
+    return opt?.label || String(val)
+  }
+  if (field.type === 'date') return formatDateSafe(val)
+  if (field.type === 'boolean') return val ? '是' : '否'
+  return typeof val === 'string' ? val.substring(0, 30) : String(val).substring(0, 30)
 }
 
 function getRemindClass(remindDate: string) {
@@ -893,16 +894,16 @@ function getRemindClass(remindDate: string) {
   return ''
 }
 
-function getExpireDate(record: any): string | null {
-  const val = record.dataJson?.expire_date
+function getExpireDate(record: ModuleVO): string | null {
+  const val = (record as DrugVO).expireDate
   return val ? String(val) : null
 }
 
-function getDrugExpiryState(record: any) {
+function getDrugExpiryState(record: ModuleVO) {
   return getExpiryState(getExpireDate(record))
 }
 
-function expiryClass(record: any) {
+function expiryClass(record: ModuleVO) {
   const state = getDrugExpiryState(record)
   if (!state) return ''
   if (state.status === 'expired') return 'remind-overdue'
@@ -910,7 +911,7 @@ function expiryClass(record: any) {
   return ''
 }
 
-function expiryText(record: any) {
+function expiryText(record: ModuleVO) {
   const state = getDrugExpiryState(record)
   if (!state) return ''
   if (state.status === 'expired') return `已过期${Math.abs(state.days)}天`
@@ -919,29 +920,30 @@ function expiryText(record: any) {
   return '正常'
 }
 
-function getDrugStock(record: any): string {
-  const q = record.dataJson?.quantity
-  return q === null || q === undefined || q === '' ? '—' : String(q)
+function getDrugStock(record: ModuleVO): string {
+  const q = (record as DrugVO).quantity
+  return q === null || q === undefined || (q as any) === '' ? '—' : String(q)
 }
 
-function getDrugUnit(record: any): string {
-  return record.dataJson?.unit || ''
+function getDrugUnit(record: ModuleVO): string {
+  return (record as DrugVO).unit || ''
 }
 
 // 库存状态：缺货(≤0) / 低库存(低于最低库存) / 正常
-function getStockState(record: any): 'out' | 'low' | 'ok' | null {
-  const q = Number(record.dataJson?.quantity)
+function getStockState(record: ModuleVO): 'out' | 'low' | 'ok' | null {
+  const drug = record as DrugVO
+  const q = Number(drug.quantity)
   if (Number.isNaN(q)) return null
   if (q <= 0) return 'out'
-  const min = Number(record.dataJson?.min_stock)
+  const min = Number(drug.minStock)
   if (!Number.isNaN(min) && q < min) return 'low'
   return 'ok'
 }
 
 // 药品列表行高亮（过期/即将过期加左侧色条）；待办已完成行淡化
-function getRowClass({ row }: { row: any }) {
+function getRowClass({ row }: { row: ModuleVO }) {
   let cls = 'record-row'
-  if (isTodoModule.value && row.dataJson?.checked === true) return `${cls} row-done`
+  if (isTodoModule.value && (row as TodoVO).checked === true) return `${cls} row-done`
   if (!isDrugModule.value) return cls
   const state = getDrugExpiryState(row)
   if (state?.status === 'expired') return `${cls} row-expired`
@@ -950,13 +952,14 @@ function getRowClass({ row }: { row: any }) {
 }
 
 // 副业净收益 = 收入 - 支出
-function getNetIncome(record: any): number {
-  const income = Number(record.dataJson?.income) || 0
-  const cost = Number(record.dataJson?.cost) || 0
+function getNetIncome(record: ModuleVO): number {
+  const sidejob = record as SidejobVO
+  const income = Number(sidejob.income) || 0
+  const cost = Number(sidejob.cost) || 0
   return income - cost
 }
 
-function getNetIncomeText(record: any): string {
+function getNetIncomeText(record: ModuleVO): string {
   const net = getNetIncome(record)
   return `¥${net.toLocaleString('zh-CN')}`
 }
@@ -976,13 +979,9 @@ function sidejobStatusType(status: string): 'success' | 'warning' | 'info' {
 }
 
 // 药品摘要：优先显示用法用量/适用症状，避免重复药品名
-function getDrugSummary(record: any): string {
-  const d = record.dataJson || {}
-  return d.usage_dosage || d.indications || ''
-}
-
-function recordLocation(record: any): string {
-  return record.dataJson?.location || ''
+function getDrugSummary(record: ModuleVO): string {
+  const drug = record as DrugVO
+  return drug.usageDosage || drug.indications || ''
 }
 
 function formatDate(dateStr: string) {

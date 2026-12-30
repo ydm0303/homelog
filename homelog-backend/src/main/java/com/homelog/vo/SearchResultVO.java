@@ -3,16 +3,16 @@ package com.homelog.vo;
 import lombok.Data;
 import lombok.experimental.Accessors;
 
+import java.time.LocalDateTime;
+
 /**
- * 搜索结果视图对象
+ * 全局搜索结果 VO（去 EAV 化后：扁平字段 + 高亮片段，不再返回 dataJson）
  */
 @Data
 @Accessors(chain = true)
 public class SearchResultVO {
 
     private Long id;
-    private Long spaceId;
-    private Long moduleId;
     private String moduleKey;
     private String moduleName;
     private String title;
@@ -21,11 +21,6 @@ public class SearchResultVO {
     private Integer isPrivate;
     private String tags;
     private String remindDate;
-    private String dataJson;
-    private String imagesJson;
-    private String createdAt;
-    private String updatedAt;
-
-    // 高亮片段（用于前端显示匹配上下文）
     private String highlightSnippet;
+    private LocalDateTime createdAt;
 }

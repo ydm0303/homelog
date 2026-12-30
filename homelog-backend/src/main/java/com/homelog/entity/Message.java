@@ -36,6 +36,10 @@ public class Message {
     @TableField("record_id")
     private Long recordId;
 
+    /** 关联记录所属模块 key（去 EAV 化后消息不再反查 record 定位模块） */
+    @TableField("module_key")
+    private String moduleKey;
+
     /** 业务引用ID：family_invitation/family_result 类消息指向 homelog_invitation.id */
     @TableField("ref_id")
     private Long refId;

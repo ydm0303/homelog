@@ -1,8 +1,8 @@
 <template>
   <div class="settings-page">
-    <PageHeader title="设置中心" description="管理家庭成员、模块配置、数据导出与适老化选项" />
+    <PageHeader title="设置中心" description="管理家庭成员、数据导出与适老化选项" />
 
-    <el-tabs v-model="activeTab" class="settings-tabs" @tab-click="handleTabClick">
+    <el-tabs v-model="activeTab" class="settings-tabs">
       <!-- 成员管理 -->
       <el-tab-pane label="成员管理" name="members" :disabled="!isAdmin">
         <el-card class="tab-card" shadow="never">
@@ -220,73 +220,6 @@
         </el-card>
       </el-tab-pane>
 
-      <!-- 模块管理 -->
-      <el-tab-pane label="模块管理" name="modules" :disabled="!isAdmin">
-        <el-card class="tab-card" shadow="never">
-          <template #header>
-            <h3>模块配置（拖拽排序、开关、改名）</h3>
-          </template>
-
-          <el-table
-            :data="allModules"
-            border
-            stripe
-            class="w-full"
-            row-key="id"
-          >
-            <el-table-column type="index" label="排序" width="60" align="center" />
-            <el-table-column prop="name" label="显示名称" min-width="140">
-              <template #default="scope">
-                <el-input
-                  v-model="scope.row.name"
-                  size="small"
-                  @blur="updateModule(scope.row)"
-                  clearable
-                />
-              </template>
-            </el-table-column>
-            <el-table-column prop="moduleKey" label="模块 Key" width="120" />
-            <el-table-column prop="moduleType" label="类型" width="100" align="center">
-              <template #default="scope">
-                <el-tag :type="scope.row.moduleType === 1 ? 'info' : 'success'" size="small">
-                  {{ scope.row.moduleType === 1 ? '内置' : '自定义' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="启用" width="80" align="center">
-              <template #default="scope">
-                <el-switch
-                  v-model="scope.row.isEnable"
-                  :active-value="1"
-                  :inactive-value="0"
-                  @change="(val: string | number | boolean) => updateModule({ ...scope.row, isEnable: val ? 1 : 0 })"
-                />
-              </template>
-            </el-table-column>
-            <el-table-column label="首页显示" width="100" align="center">
-              <template #default="scope">
-                <el-switch
-                  v-model="scope.row.showInHome"
-                  :active-value="1"
-                  :inactive-value="0"
-                  @change="(val: string | number | boolean) => updateModule({ ...scope.row, showInHome: val ? 1 : 0 })"
-                />
-              </template>
-            </el-table-column>
-            <el-table-column prop="sortOrder" label="排序号" width="80" align="center" v-if="!isMobile" />
-            <el-table-column label="操作" width="120" :fixed="isMobile ? false : 'right'">
-              <template #default="scope">
-                <div class="row-actions">
-                  <el-button link size="small" type="primary" @click="goToModuleFields(scope.row)">
-                    字段配置
-                  </el-button>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-card>
-      </el-tab-pane>
-
       <!-- 数据导出导入 -->
       <el-tab-pane label="数据导出导入" name="export-import" :disabled="!isAdmin">
         <el-row :gutter="24">
@@ -303,12 +236,12 @@
                   </el-radio-group>
                 </el-form-item>
                 <el-form-item label="选择模块" v-if="exportForm.scope === 'module'">
-                  <el-select v-model="exportForm.moduleId" placeholder="选择模块" style="width: 200px">
+                  <el-select v-model="exportForm.moduleKey" placeholder="选择模块" style="width: 200px">
                     <el-option
                       v-for="m in enabledModules"
-                      :key="m.id"
+                      :key="m.moduleKey"
                       :label="m.name"
-                      :value="m.id"
+                      :value="m.moduleKey"
                     />
                   </el-select>
                 </el-form-item>
@@ -512,7 +445,7 @@ import { ref, computed, onMounted, reactive, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useModuleStore } from '@/stores/module'
-import { authApi, metaApi, spaceApi, invitationApi, exportApi } from '@/api'
+import { authApi, spaceApi, invitationApi, exportApi } from '@/api'
 import {
   Plus, Check, Close, Upload, Download, InfoFilled,
   Loading, CircleCheckFilled, CircleCloseFilled, WarningFilled, Clock
@@ -546,7 +479,6 @@ const members = ref<any[]>([])
 const invitations = ref<any[]>([])
 // 仅展示仍待处理（status=1）的邀请，已接受/拒绝的后端默认不返回
 const pendingInvitations = computed(() => invitations.value.filter((i: any) => i.status === 1))
-const allModules = ref<any[]>([])
 const enabledModules = computed(() => moduleStore.enabledModules)
 
 // 空间管理（改名 / 解散）——数据源来自 authStore.fetchSpaces()
@@ -645,7 +577,6 @@ const permissionMatrix = [
   { permission: '查看私密字段 / 私密记录', flags: { owner: true, admin: true, member: false, readonly: false } },
   { permission: '管理成员（邀请 / 改角色 / 移除）', flags: { owner: true, admin: true, member: false, readonly: false } },
   { permission: '指派或移除管理员', flags: { owner: true, admin: false, member: false, readonly: false } },
-  { permission: '模块开关 / 排序 / 改名', flags: { owner: true, admin: true, member: false, readonly: false } },
   { permission: '解散家庭空间', flags: { owner: true, admin: false, member: false, readonly: false } },
   { permission: '主动退出家庭空间', flags: { owner: false, admin: true, member: true, readonly: true } },
   { permission: '接收邮件提醒', flags: { owner: true, admin: true, member: true, readonly: true } },
@@ -675,7 +606,7 @@ const inviteOptions = computed(() => ASSIGNABLE_ROLES.filter(opt => canGrantRole
 
 const exportForm = reactive({
   scope: 'module' as 'module' | 'all',
-  moduleId: null as number | null
+  moduleKey: null as string | null
 })
 const exporting = ref(false)
 
@@ -705,11 +636,9 @@ const elderlyForm = reactive({
 })
 
 onMounted(async () => {
-  await moduleStore.fetchModules()
   if (isAdmin.value) {
     await fetchMembers()
     await fetchInvitations()
-    await fetchAllModules()
     spaceNameInput.value = currentSpaceName.value
   }
   loadElderlySettings()
@@ -743,21 +672,6 @@ async function fetchInvitations() {
     invitations.value = Array.isArray(response.data) ? response.data : []
   } catch (e) {
     console.error(e)
-  }
-}
-
-async function fetchAllModules() {
-  try {
-    const response = await metaApi.getAllModules()
-    allModules.value = response.data
-  } catch (e) {
-    console.error(e)
-  }
-}
-
-function handleTabClick(tab: any) {
-  if (tab.name === 'modules' && isAdmin.value) {
-    fetchAllModules()
   }
 }
 
@@ -899,38 +813,23 @@ async function dissolveSpace() {
   }
 }
 
-async function updateModule(module: any) {
-  try {
-    // 后端用 moduleId 定位模块，且会用请求中的字段整体覆盖，所以要带上整行
-    await metaApi.updateModule({ ...module, moduleId: module.id })
-    ElMessage.success('更新成功')
-  } catch {
-    ElMessage.error('更新失败')
-  }
-}
-
-function goToModuleFields(_module: any) {
-  // TODO: 跳转到字段配置页面
-  ElMessage.info('字段配置功能开发中...')
-}
-
 async function handleExport() {
-  if (exportForm.scope === 'module' && !exportForm.moduleId) {
+  if (exportForm.scope === 'module' && !exportForm.moduleKey) {
     ElMessage.warning('请选择要导出的模块')
     return
   }
   try {
     exporting.value = true
     const params: any = { scope: exportForm.scope }
-    if (exportForm.scope === 'module' && exportForm.moduleId) {
-      params.moduleId = exportForm.moduleId
+    if (exportForm.scope === 'module' && exportForm.moduleKey) {
+      params.moduleKey = exportForm.moduleKey
     }
     const response = await exportApi.exportAll(params)
     const blob = new Blob([response.data])
     const url = window.URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = exportForm.scope === 'all' ? 'homelog-full-export.zip' : `homelog-module-${exportForm.moduleId}.xlsx`
+    a.download = exportForm.scope === 'all' ? 'homelog-full-export.zip' : `homelog-module-${exportForm.moduleKey}.xlsx`
     a.click()
     window.URL.revokeObjectURL(url)
     ElMessage.success('导出成功')

@@ -54,21 +54,29 @@ pnpm test:watch     # vitest watch
 
 ## Architecture
 
-### Core data model: schema-driven records (EAV + JSON)
+### Core data model: per-module tables (去 EAV 化)
 
-The central design is a generic, metadata-driven record store. Do not add per-module tables — a new "module" is rows in `jj_module`/`jj_field`, not a new schema.
+The project has **no custom-module/custom-field feature** and no metadata-driven (EAV) store anymore. The 5 built-in modules are fixed and each has its own strongly-typed table (all columns common to modules live in `BaseRecord`):
 
-- `jj_module` — a module (a "form type"). Four built-in preset modules are seeded with fixed `module_key`s: `drug` (药品档案), `todo` (家庭待办), `note` (生活记事相册), `idoc` (证件档案); `module_type=2` is a user-created custom form.
-- `jj_field` — field definitions for a module (`field_key`, `field_label`, `field_type` ∈ text/textarea/number/date/image/member/select/multi_select/tag/boolean, `is_required`, `is_private`, `options_json`).
-- `jj_record` — every record is a row here; actual field values live in `data_json` (`{fieldKey: value}`) and images in `images_json` (relative `/uploads/...` paths). `title`, `tags`, `remind_date` are promoted columns for list/search/reminders.
+| moduleKey | 名称 | 表 | 主要字段 |
+|---|---|---|---|
+| `drug` | 药品档案 | `homelog_drug` | drug_name, expire_date, location, usage_dosage, indications, contraindication, purchase_date, quantity, unit, min_stock, member_id |
+| `todo` | 家庭待办 | `homelog_todo` | due_date, assignee_id, priority, repeat_rule, remark, checked |
+| `note` | 生活记事相册 | `homelog_note` | content, images(JSON), shoot_date, location |
+| `idoc` | 证件档案 | `homelog_idoc` | doc_type, doc_number(私密字段), holder_id, issue_date, expire_date, issue_authority, remark, images(JSON) |
+| `sidejob` | 副业 | `homelog_sidejob` | category, status, start_date, income, cost, settle_cycle, client, owner_id, remark, images(JSON) |
 
-The frontend renders forms and detail views dynamically from field metadata — see `homelog-frontend/src/components/DynamicFieldRenderer.vue` and `src/stores/module.ts`.
+Common columns: `id, space_id, title, creator_id, is_private, tags, remind_date, created_at, updated_at`. Images are stored as JSON arrays of relative `/uploads/{moduleKey}/{recordId}/...` paths. Adding a new feature = write normal code (entity/service/controller + frontend form/columns), not data rows.
 
-### Multi-tenancy: the "Space" model (single-space)
+- Database migrations: `homelog-backend/src/main/resources/db/migration/` (Flyway V1–V9; V8 created the 5 tables and migrated `homelog_record.data_json`, V9 dropped the EAV tables). The root `db/migration/` is a legacy copy — do not treat it as the source of truth.
+- Backend abstraction: `BaseRecord` (entity base) → `Drug/Todo/Note/Idoc/Sidejob`; `BaseModuleService<E,V>` (list filters, privacy, permissions, paging) → 5 module services; `ModuleRegistry` / `ModuleServiceView` enumerate the 5 modules for cross-module aggregation (search, dashboard, reminders, member cleanup).
+- Frontend: `src/config/modules.ts` hardcodes module definitions (list columns / form fields / options); forms are fixed components in `src/components/forms/*Form.vue`; `src/stores/module.ts` is a purely static registry (no HTTP).
 
-All data is scoped by `space_id`. `jj_space` (family space) + `jj_space_member` (role: `1=admin`, `2=edit`, `3=readonly`). The app currently collapses this to a single space — `CurrentUserService.DEFAULT_SPACE_ID = 1` (`homelog-backend/src/main/java/com/homelog/security/CurrentUserService.java`), the frontend hides the space switcher, and `spaceId` defaults to `1`. When adding code, route current-user/space/role resolution through `CurrentUserService` rather than hardcoding `userId=1`/`spaceId=1`.
+### Multi-tenancy: the "Space" model
 
-Privacy is field/record-level `is_private` flags (admin-only visibility), not encryption.
+All data is scoped by `space_id`. `homelog_space` (family space) + `homelog_space_member` (role: `1=owner`, `2=admin`, `3=member`, `4=readonly`; see `Role.java`). The current space is resolved from the `X-Space-Id` header via `SpaceContextResolver` and `CurrentUserService` (multi-space supported); route current-user/space/role resolution through `CurrentUserService` rather than hardcoding `userId`/`spaceId`.
+
+Privacy is record-level `is_private` flags (admin-only visibility), plus one field-level private column (`idoc.doc_number`, stripped from non-admin VOs), not encryption.
 
 ### Backend layering (`com.homelog`)
 
@@ -77,14 +85,15 @@ Privacy is field/record-level `is_private` flags (admin-only visibility), not en
 - `security/` — JWT: `JwtAuthenticationFilter` → `JwtTokenProvider`, `CurrentUserService`, `UserDetailsServiceImpl`. Roles map to `ROLE_ADMIN`/`ROLE_EDIT` via `getCurrentRole()`.
 - `config/` — `SecurityConfig` (permit-all paths, CORS), `GlobalExceptionHandler`, `OpenApiConfig`.
 - `task/` — scheduled jobs (`RemindTask` email reminders, `DBTask`).
-- `service/` — `RecordService`, `ImportService`/`ExportService` (CSV/Excel), `FileStorageService`, `MailService`, `MessageService`, `SearchService`.
+- `service/` — `BaseModuleService` + `DrugService`/`TodoService`/`NoteService`/`IdocService`/`SidejobService`, `ModuleRegistry`, `DashboardService`, `SearchService`, `ImportService`/`ExportService` (CSV/Excel), `FileStorageService`, `MailService`, `MessageService`.
+- `controller/` — per-module CRUD controllers `DrugController`/`TodoController`/`NoteController`/`IdocController`/`SidejobController` (paths `/api/{moduleKey}/list|detail|tags|create|update|delete`), plus dashboard/search/import/export/message/space/auth/file/push controllers. There is no `MetaController`/`RecordController`.
 
 ### Frontend layering (`homelog-frontend/src/`)
 
-- `api/index.ts` — single Axios instance; request interceptor injects `Authorization: Bearer`, response interceptor auto-refreshes the access token on 401 and normalizes error toasts. All API groups are exported here (`authApi`, `recordApi`, `metaApi`, `spaceApi`, `messageApi`, etc.).
-- `stores/` — Pinia. `auth.ts` holds JWT + user + role (tokens in `localStorage`); `module.ts` caches module/field metadata.
+- `api/index.ts` — single Axios instance; request interceptor injects `Authorization: Bearer`, response interceptor auto-refreshes the access token on 401 and normalizes error toasts. All API groups are exported here (`authApi`, `getModuleApi`/`drugApi`/`todoApi`/`noteApi`/`idocApi`/`sidejobApi`, `dashboardApi`, `searchApi`, `spaceApi`, `messageApi`, etc.).
+- `config/modules.ts` — hardcoded per-module definitions (columns/fields/options); `stores/` — Pinia (`auth.ts` holds JWT + user + role, `module.ts` is a static module registry).
 - `router/index.ts` — route guard restores auth on refresh (`initAuth`) and enforces `requiresAuth`/`requiresAdmin`.
-- `views/` — pages (`Dashboard`, `ModuleList`, `RecordDetail`, `RecordEdit`, `Settings`, `MessageCenter`, `GlobalSearch`).
+- `views/` — pages (`Dashboard`, `ModuleList`, `RecordDetail`, `RecordEdit`, `Settings`, `MessageCenter`, `GlobalSearch`); `RecordEdit` dispatches to fixed forms under `components/forms/`.
 - `layouts/` — `DefaultLayout` (authenticated shell) vs `AuthLayout` (login/register).
 - Components auto-register via `unplugin-vue-components` + Element Plus resolver (`vite.config.ts`); `@` aliases to `src`.
 
@@ -93,7 +102,7 @@ Privacy is field/record-level `is_private` flags (admin-only visibility), not en
 Spring profile files live in `homelog-backend/src/main/resources/`:
 
 - `application.yml` — only sets `spring.profiles.active: local`.
-- `application-local.yml` — full local config (committed). **Note:** it currently contains a hardcoded MySQL password and points at DB `homelog`, while the Flyway migration `db/migration/V1__init.sql` creates DB `jiaji` — the DB name is inconsistent across the repo (README says `homelog`, migration script says `jiaji`).
+- `application-local.yml` — full local config (committed). **Note:** it contains a hardcoded MySQL password (tracked in git); DB name is `homelog` (Flyway V1 creates `homelog`).
 - `application-prod.yml` — full prod config, driven by env vars (`DB_URL`/`DB_USER`/`DB_PASS`, `JWT_SECRET`, `MAIL_USERNAME`/`MAIL_PASSWORD`, `OSS_*`).
 
 `.gitignore` lists `application-local.yml`/`application-dev.yml`/`application-prod.yml` as ignored, but `application-local.yml` and `application-prod.yml` are already tracked in git (committed before the ignore rule). There is no committed `application-dev.yml`; the README's `--spring.profiles.active=dev` reference has no backing file — use `local` instead.

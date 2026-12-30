@@ -16,9 +16,9 @@ public class SearchRequest {
     private String q;
 
     /**
-     * 模块 ID 筛选
+     * 模块 key 筛选（drug/todo/note/idoc/sidejob；空=全部模块）
      */
-    private Long moduleId;
+    private String moduleKey;
 
     /**
      * 标签筛选

@@ -57,14 +57,14 @@
         <div class="drug-status" :class="expiryStatusClass">
           <span class="drug-status-label">有效期</span>
           <span class="drug-status-date">
-            {{ record.dataJson.expire_date ? formatDate(record.dataJson.expire_date) : '未设置' }}
+            {{ (record as DrugVO).expireDate ? formatDate((record as DrugVO).expireDate) : '未设置' }}
           </span>
           <span v-if="expiryStatusText" class="drug-status-days">{{ expiryStatusText }}</span>
         </div>
         <div class="drug-stock" :class="{ 'stock-low': isLowStock }">
           <span class="drug-status-label">库存</span>
           <span class="drug-status-value">
-            {{ record.dataJson.quantity ?? '—' }} {{ record.dataJson.unit || '' }}
+            {{ (record as DrugVO).quantity ?? '—' }} {{ (record as DrugVO).unit || '' }}
           </span>
           <span v-if="isLowStock" class="drug-status-days">库存不足</span>
         </div>
@@ -85,7 +85,7 @@
         <div class="todo-status" :class="{ 'is-done': isDone }">
           <span class="todo-status-label">状态</span>
           <span class="todo-status-value">{{ isDone ? '已完成' : '未完成' }}</span>
-          <span v-if="record.dataJson.due_date" class="todo-status-due">截止 {{ formatDate(record.dataJson.due_date) }}</span>
+          <span v-if="(record as TodoVO).dueDate" class="todo-status-due">截止 {{ formatDate((record as TodoVO).dueDate!) }}</span>
         </div>
         <div v-if="canEdit" class="todo-actions">
           <el-button v-if="!isDone" type="primary" plain :disabled="busy" @click="toggleChecked(true)">
@@ -99,15 +99,15 @@
         </div>
       </div>
 
-      <!-- 图片画廊 -->
-      <div v-if="record.imagesJson && record.imagesJson.length > 0" class="image-gallery">
+      <!-- 图片画廊（note/idoc/sidejob 的 images 字段） -->
+      <div v-if="recordImages.length > 0" class="image-gallery">
         <h3 class="section-title">
           <el-icon><Picture /></el-icon>
-          图片 ({{ record.imagesJson.length }})
+          图片 ({{ recordImages.length }})
         </h3>
         <div class="gallery-grid">
           <div
-            v-for="(img, index) in record.imagesJson"
+            v-for="(img, index) in recordImages"
             :key="index"
             class="gallery-item"
             role="button"
@@ -124,7 +124,7 @@
         </div>
       </div>
 
-      <!-- 字段详情 -->
+      <!-- 字段详情（由 MODULE_DEFS detailFields 驱动） -->
       <div class="fields-section">
         <h3 class="section-title">
           <el-icon><Document /></el-icon>
@@ -133,83 +133,61 @@
 
         <div class="fields-grid">
           <div
-            v-for="field in visibleFields"
-            :key="field.fieldKey"
+            v-for="field in detailFields"
+            :key="field.key"
             class="field-item"
           >
-            <label class="field-label">{{ field.fieldLabel }}</label>
+            <label class="field-label">{{ field.label }}</label>
             <div class="field-value">
               <span
-                v-if="isEmptyValue(record.dataJson[field.fieldKey])"
+                v-if="isEmptyValue(getFieldValue(field.key))"
                 class="empty-value"
               >—</span>
 
-              <template v-else-if="field.fieldType === 'image'">
-                <img
-                  v-for="(src, idx) in getImageList(record.dataJson[field.fieldKey])"
-                  :key="idx"
-                  :src="src"
-                  alt=""
-                  class="inline-image"
-                />
-              </template>
-
               <el-tag
-                v-else-if="field.fieldType === 'member'"
+                v-else-if="field.type === 'member'"
                 effect="plain"
                 size="small"
               >
-                {{ getMemberName(record.dataJson[field.fieldKey]) }}
+                {{ getMemberName(getFieldValue(field.key)) }}
               </el-tag>
 
-              <template v-else-if="field.fieldType === 'multi_select'">
-                <el-tag
-                  v-for="label in getOptionLabels(field, record.dataJson[field.fieldKey])"
-                  :key="label"
-                  effect="plain"
-                  size="small"
-                  class="value-tag"
-                >
-                  {{ label }}
-                </el-tag>
-              </template>
-
               <el-tag
-                v-else-if="field.fieldType === 'select'"
+                v-else-if="field.type === 'select'"
                 effect="plain"
                 size="small"
               >
-                {{ getOptionLabel(field, record.dataJson[field.fieldKey]) }}
+                {{ getOptionLabel(field, getFieldValue(field.key)) }}
               </el-tag>
 
               <el-tag
-                v-else-if="field.fieldType === 'boolean'"
-                :type="record.dataJson[field.fieldKey] ? 'success' : 'info'"
+                v-else-if="field.type === 'boolean'"
+                :type="getFieldValue(field.key) ? 'success' : 'info'"
                 size="small"
               >
-                {{ record.dataJson[field.fieldKey] ? '是' : '否' }}
+                {{ getFieldValue(field.key) ? '是' : '否' }}
               </el-tag>
 
               <pre
-                v-else-if="field.fieldType === 'textarea'"
+                v-else-if="field.type === 'textarea'"
                 class="textarea-value"
-              >{{ record.dataJson[field.fieldKey] }}</pre>
+              >{{ getFieldValue(field.key) }}</pre>
 
-              <template v-else-if="field.fieldType === 'date'">
-                {{ formatFieldDate(record.dataJson[field.fieldKey]) }}
+              <template v-else-if="field.type === 'date'">
+                {{ formatFieldDate(getFieldValue(field.key)) }}
               </template>
 
               <template v-else>
-                {{ record.dataJson[field.fieldKey] }}
+                {{ getFieldValue(field.key) }}
               </template>
             </div>
           </div>
         </div>
 
-        <!-- 私密字段提示 -->
-        <div v-if="hasPrivateFields && !isAdmin" class="private-fields-notice">
+        <!-- 证件号字段级私密提示（非管理员：后端已剔除 docNumber） -->
+        <div v-if="moduleKey === 'idoc' && !isAdmin" class="private-fields-notice">
           <el-icon><Lock /></el-icon>
-          <span>此记录包含私密字段，仅管理员可见</span>
+          <span>证件号仅管理员可见</span>
         </div>
       </div>
 
@@ -274,7 +252,7 @@
     >
       <img
         v-if="currentPreviewIndex >= 0"
-        :src="getImageUrl(record.imagesJson[currentPreviewIndex])"
+        :src="getImageUrl(recordImages[currentPreviewIndex])"
         alt="预览图片"
         class="preview-image"
       />
@@ -287,9 +265,9 @@
           >
             <el-icon><ArrowLeft /></el-icon>
           </el-button>
-          <span>{{ currentPreviewIndex + 1 }} / {{ record.imagesJson.length }}</span>
+          <span>{{ currentPreviewIndex + 1 }} / {{ recordImages.length }}</span>
           <el-button
-            v-if="currentPreviewIndex < record.imagesJson.length - 1"
+            v-if="currentPreviewIndex < recordImages.length - 1"
             @click="currentPreviewIndex++"
             circle
           >
@@ -307,11 +285,13 @@
 </template>
 
 <script setup lang="ts">
+// 记录详情：按 moduleKey 静态取 detailFields 渲染字段网格 + images 图片画廊。
+// 不再有 dataJson 分支；idoc 的 docNumber 由后端做私密剔除，前端直接渲染非空值。
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { useModuleStore } from '@/stores/module'
-import { recordApi, spaceApi } from '@/api'
+import { getModuleApi, spaceApi } from '@/api'
+import { getModuleDef } from '@/config/modules'
 import {
   ArrowLeft, ArrowDown, Edit, Delete, Lock, Unlock, Download,
   Picture, Document, PriceTag, InfoFilled, ZoomIn, ArrowRight, Minus, Plus,
@@ -323,24 +303,24 @@ import { formatDate as formatDateSafe, formatDateTime as formatDateTimeSafe, day
 import { resolveFileUrl } from '@/utils/file'
 import { getModuleTagType } from '@/utils/module'
 import { getExpiryState } from '@/utils/drug'
+import type { ModuleFieldDef } from '@/config/modules'
+import type { ModuleVO, DrugVO, TodoVO, SpaceMember } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-const moduleStore = useModuleStore()
 
 const recordId = route.params.recordId as string
 const moduleKey = route.params.moduleKey as string
 
-const record = ref<any>(null)
-const loading = ref(true)
+const record = ref<ModuleVO | null>(null)
 const busy = ref(false)
 
 const imagePreviewVisible = ref(false)
 const currentPreviewIndex = ref(0)
 
-// 空间成员（用于把 member 字段的 ID 映射成姓名）
-const members = ref<any[]>([])
+// 空间成员（用于把 member 字段的 ID 映射成姓名；值=用户ID）
+const members = ref<SpaceMember[]>([])
 
 const isAdmin = computed(() => authStore.isAdmin)
 
@@ -352,16 +332,22 @@ const canEdit = computed(() => {
 
 const canDelete = computed(() => authStore.canDelete)
 
-const currentModule = computed(() => moduleStore.getModuleByKey(moduleKey))
-const allFields = computed(() => currentModule.value?.fields || [])
+const moduleDef = computed(() => getModuleDef(moduleKey))
+const detailFields = computed<ModuleFieldDef[]>(() => moduleDef.value?.detailFields || [])
 
 const isDrugModule = computed(() => moduleKey === 'drug')
 const isTodoModule = computed(() => moduleKey === 'todo')
-const isDone = computed(() => record.value?.dataJson?.checked === true)
+const isDone = computed(() => (record.value as TodoVO | null)?.checked === true)
 
-// 药品有效期状态（列表/详情共用 getExpiryState，避免各写各的）
+// images 字段（note/idoc/sidejob）；其余模块为空数组
+const recordImages = computed<string[]>(() => {
+  const images = (record.value as { images?: string[] | null } | null)?.images
+  return Array.isArray(images) ? images : []
+})
+
+// 药品有效期状态（列表/详情共用 getExpiryState，避免各写各的过期逻辑）
 const expiryState = computed(() =>
-  isDrugModule.value ? getExpiryState(record.value?.dataJson?.expire_date) : null
+  isDrugModule.value ? getExpiryState((record.value as DrugVO | null)?.expireDate) : null
 )
 const expiryStatusClass = computed(() => {
   const s = expiryState.value
@@ -376,30 +362,14 @@ const expiryStatusText = computed(() => {
   return `剩余 ${s.days} 天`
 })
 const isLowStock = computed(() => {
-  const q = Number(record.value?.dataJson?.quantity)
-  const min = Number(record.value?.dataJson?.min_stock)
+  const drug = record.value as DrugVO | null
+  const q = Number(drug?.quantity)
+  const min = Number(drug?.minStock)
   if (Number.isNaN(q) || Number.isNaN(min)) return false
   return q < min
 })
 
-// 可见字段（过滤私密字段；药品模块标题由标题栏展示，详情里不再重复 title 字段）
-const visibleFields = computed(() => {
-  const fields = isAdmin.value
-    ? allFields.value
-    : allFields.value.filter(f => f.isPrivate !== 1)
-
-  if (isDrugModule.value) return fields
-  // 待办模块：checked 由顶部状态面板展示，不在字段网格中重复
-  if (isTodoModule.value) return fields.filter(f => f.fieldKey !== 'title' && f.fieldKey !== 'checked')
-  return fields.filter(f => f.fieldKey !== 'title')
-})
-
-const hasPrivateFields = computed(() => {
-  return allFields.value.some(f => f.isPrivate === 1)
-})
-
 onMounted(async () => {
-  await moduleStore.fetchModules()
   await fetchRecord()
   await fetchMembers()
 })
@@ -413,57 +383,20 @@ async function fetchMembers() {
   }
 }
 
-// 兼容后端不同版本的序列化形式：dataJson 可能是对象或 JSON 字符串，imagesJson 可能是数组、JSON 字符串或逗号分隔
-function normalizeRecord(raw: any) {
-  const record = { ...raw }
-
-  if (typeof record.dataJson === 'string') {
-    try {
-      record.dataJson = JSON.parse(record.dataJson)
-    } catch {
-      record.dataJson = {}
-    }
-  }
-  if (!record.dataJson || typeof record.dataJson !== 'object') {
-    record.dataJson = {}
-  }
-
-  if (typeof record.imagesJson === 'string') {
-    try {
-      const parsed = JSON.parse(record.imagesJson)
-      record.imagesJson = Array.isArray(parsed) ? parsed : []
-    } catch {
-      record.imagesJson = record.imagesJson
-        .split(',')
-        .map((item: string) => item.trim())
-        .filter(Boolean)
-    }
-  }
-  if (!Array.isArray(record.imagesJson)) {
-    record.imagesJson = record.imagesJson ? [record.imagesJson] : []
-  }
-
-  return record
-}
-
 async function fetchRecord() {
-  loading.value = true
-  try {
-    const moduleId = currentModule.value?.id
-    if (!moduleId) {
-      ElMessage.error('模块不存在或已禁用')
-      router.push('/')
-      return
-    }
+  if (!moduleDef.value) {
+    ElMessage.error('模块不存在')
+    router.push('/')
+    return
+  }
 
-    const response = await recordApi.detail(Number(recordId), moduleId)
-    record.value = normalizeRecord(response.data)
+  try {
+    const response = await getModuleApi(moduleKey).detail(Number(recordId))
+    record.value = (response.data || null) as ModuleVO | null
   } catch (error) {
     console.error('Failed to fetch record:', error)
     ElMessage.error('获取记录详情失败')
     router.push(`/module/${moduleKey}`)
-  } finally {
-    loading.value = false
   }
 }
 
@@ -476,9 +409,6 @@ function goToEdit() {
 }
 
 async function handleDelete() {
-  const moduleId = currentModule.value?.id
-  if (!moduleId) return
-
   try {
     await ElMessageBox.confirm('确定要删除这条记录吗？删除后不可恢复', '确认删除', {
       confirmButtonText: '删除',
@@ -486,7 +416,7 @@ async function handleDelete() {
       type: 'warning',
       confirmButtonClass: 'el-button--danger'
     })
-    await recordApi.delete(Number(recordId), moduleId)
+    await getModuleApi(moduleKey).remove(Number(recordId))
     ElMessage.success('删除成功')
     router.push(`/module/${moduleKey}`)
   } catch (e: any) {
@@ -494,18 +424,20 @@ async function handleDelete() {
   }
 }
 
-async function togglePrivate(isPrivate: boolean) {
-  const moduleId = currentModule.value?.id
-  if (!moduleId) return
+/** 后端 update 为整份字段覆盖：把当前 VO 展开为请求体，再叠加要改的字段 */
+function toUpdatePayload(overrides: Record<string, any> = {}) {
+  const payload: Record<string, any> = { ...((record.value as any) || {}), ...overrides }
+  ;['spaceId', 'moduleKey', 'moduleName', 'creatorId', 'creatorName', 'createdAt', 'updatedAt'].forEach(
+    key => delete payload[key]
+  )
+  return payload
+}
 
+async function togglePrivate(isPrivate: boolean) {
   try {
-    await recordApi.update({
-      recordId: Number(recordId),
-      moduleId,
-      dataJson: { ...record.value.dataJson, is_private: isPrivate }
-    })
+    await getModuleApi(moduleKey).update(toUpdatePayload({ isPrivate: isPrivate ? 1 : 0 }))
     ElMessage.success(isPrivate ? '已设为私密' : '已取消私密')
-    record.value.isPrivate = isPrivate ? 1 : 0
+    if (record.value) record.value.isPrivate = isPrivate ? 1 : 0
   } catch {
     ElMessage.error('操作失败')
   }
@@ -517,21 +449,17 @@ function exportRecord() {
 }
 
 async function adjustQuantity(delta: number) {
-  const moduleId = currentModule.value?.id
-  if (!moduleId) return
+  const drug = record.value as DrugVO | null
+  if (!drug) return
 
-  const current = Number(record.value?.dataJson?.quantity ?? 0)
+  const current = Number(drug.quantity ?? 0)
   const next = Math.max(0, current + delta)
   if (next === current) return
 
   busy.value = true
   try {
-    await recordApi.update({
-      recordId: Number(recordId),
-      moduleId,
-      dataJson: { ...record.value.dataJson, quantity: next }
-    })
-    record.value.dataJson.quantity = next
+    await getModuleApi(moduleKey).update(toUpdatePayload({ quantity: next }))
+    drug.quantity = next
     ElMessage.success(delta > 0 ? '已补货 +1' : '已服用 -1')
   } catch {
     ElMessage.error('操作失败')
@@ -541,17 +469,11 @@ async function adjustQuantity(delta: number) {
 }
 
 async function toggleChecked(checked: boolean) {
-  const moduleId = currentModule.value?.id
-  if (!moduleId) return
-
   busy.value = true
   try {
-    await recordApi.update({
-      recordId: Number(recordId),
-      moduleId,
-      dataJson: { ...record.value.dataJson, checked }
-    })
-    record.value.dataJson.checked = checked
+    await getModuleApi(moduleKey).update(toUpdatePayload({ checked }))
+    const todo = record.value as TodoVO | null
+    if (todo) todo.checked = checked
     ElMessage.success(checked ? '已标记完成' : '已重新打开')
   } catch {
     ElMessage.error('操作失败')
@@ -569,43 +491,23 @@ function getImageUrl(path: string) {
   return resolveFileUrl(path)
 }
 
+/** 从当前记录取字段值（扁平 VO，无 dataJson） */
+function getFieldValue(key: string): any {
+  return (record.value as Record<string, any> | null)?.[key]
+}
+
 function isEmptyValue(value: any): boolean {
   return value === null || value === undefined || value === ''
 }
 
-// 图片字段可能是单张、多张或逗号分隔字符串，统一成可直接用于 src 的 URL 列表
-function getImageList(value: any): string[] {
-  const list = Array.isArray(value)
-    ? value
-    : typeof value === 'string'
-      ? value.split(',').map((item: string) => item.trim())
-      : [value]
-  return list.filter(Boolean).map((v: string) => getImageUrl(v))
-}
-
-function parseOptions(field: any): Array<{ label: string; value: any }> {
-  if (!field.optionsJson) return []
-  try {
-    const parsed = JSON.parse(field.optionsJson)
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
-}
-
-function getOptionLabel(field: any, value: any): string {
-  const opt = parseOptions(field).find(o => String(o.value) === String(value))
+function getOptionLabel(field: ModuleFieldDef, value: any): string {
+  const opt = (field.options || []).find(o => String(o.value) === String(value))
   return opt?.label || String(value)
-}
-
-function getOptionLabels(field: any, value: any): string[] {
-  const list = Array.isArray(value) ? value : [value]
-  return list.map(v => getOptionLabel(field, v))
 }
 
 // 把 member 字段存的值（用户 ID）映射成昵称/用户名
 function getMemberName(value: any): string {
-  const member = members.value.find((m: any) => String(m.id) === String(value))
+  const member = members.value.find((m: SpaceMember) => String(m.userId) === String(value))
   return member?.nickName || member?.username || String(value)
 }
 

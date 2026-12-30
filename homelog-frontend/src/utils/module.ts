@@ -17,7 +17,7 @@ const MODULE_VISUALS: Record<string, ModuleVisual> = {
   sidejob: { icon: Money, tagType: 'danger', colorClass: 'sidejob' }
 }
 
-// 自定义模块统一用默认视觉，避免各页面各自 fallback 不一致
+// 未知模块统一回退默认视觉，避免各页面各自 fallback 不一致
 const DEFAULT_VISUAL: ModuleVisual = {
   icon: Grid,
   tagType: 'info',

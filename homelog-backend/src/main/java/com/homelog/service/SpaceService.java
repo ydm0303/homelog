@@ -1,14 +1,11 @@
 package com.homelog.service;
 
-import com.homelog.entity.Module;
-import com.homelog.entity.Record;
+import com.homelog.entity.BaseRecord;
 import com.homelog.entity.Space;
 import com.homelog.entity.SpaceMember;
 import com.homelog.entity.User;
 import com.homelog.mapper.InvitationMapper;
 import com.homelog.mapper.MessageMapper;
-import com.homelog.mapper.ModuleMapper;
-import com.homelog.mapper.RecordMapper;
 import com.homelog.mapper.SpaceMapper;
 import com.homelog.mapper.SpaceMemberMapper;
 import com.homelog.mapper.UserMapper;
@@ -59,9 +56,8 @@ public class SpaceService {
 
     private final SpaceMapper spaceMapper;
     private final SpaceMemberMapper spaceMemberMapper;
-    private final RecordMapper recordMapper;
     private final MessageMapper messageMapper;
-    private final ModuleMapper moduleMapper;
+    private final ModuleRegistry moduleRegistry;
     private final InvitationMapper invitationMapper;
     private final UserMapper userMapper;
     private final CurrentUserService currentUserService;
@@ -239,14 +235,14 @@ public class SpaceService {
         target.setStatus(MEMBER_STATUS_REMOVED);
         spaceMemberMapper.updateById(target);
 
-        // 2. 删除其在本空间创建的记录与图片目录
-        List<Record> records = recordMapper.selectBySpaceAndCreator(spaceId, userId);
-        for (Record record : records) {
-            Module module = moduleMapper.selectById(record.getModuleId());
-            if (module != null) {
-                fileStorageService.deleteRecordDirectory(module.getModuleKey(), record.getId());
+        // 2. 删除其在本空间创建的记录与图片目录（去 EAV 化后遍历 5 张实体表）
+        int deletedRecords = 0;
+        for (ModuleServiceView view : moduleRegistry.all()) {
+            List<BaseRecord> records = view.deleteByCreator(spaceId, userId);
+            for (BaseRecord record : records) {
+                fileStorageService.deleteRecordDirectory(view.moduleKey(), record.getId());
+                deletedRecords++;
             }
-            recordMapper.deleteById(record.getId());
         }
 
         // 3. 清理其名下消息
@@ -256,7 +252,7 @@ public class SpaceService {
         int cancelled = invitationMapper.cancelPendingByInviter(spaceId, userId, LocalDateTime.now());
 
         log.info("成员已移除并连带清理：spaceId={}, userId={}, 删除记录数={}, 删除消息数={}, 撤销邀请数={}",
-                spaceId, userId, records.size(), messages, cancelled);
+                spaceId, userId, deletedRecords, messages, cancelled);
     }
 
     private Space requireActiveSpace(Long spaceId) {

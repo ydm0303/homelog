@@ -16,7 +16,7 @@ public class ExportRequest {
     private String scope;
 
     /**
-     * 模块 ID（scope=module 时必填）
+     * 模块 key（scope=module 时必填：drug/todo/note/idoc/sidejob）
      */
-    private Long moduleId;
+    private String moduleKey;
 }

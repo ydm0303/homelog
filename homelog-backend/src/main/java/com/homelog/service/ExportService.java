@@ -1,30 +1,32 @@
 package com.homelog.service;
 
 import com.homelog.dto.ExportRequest;
-import com.homelog.entity.Field;
-import com.homelog.entity.Module;
-import com.homelog.entity.Record;
+import com.homelog.entity.Drug;
+import com.homelog.entity.Idoc;
+import com.homelog.entity.Note;
+import com.homelog.entity.Sidejob;
 import com.homelog.entity.SpaceMember;
+import com.homelog.entity.Todo;
 import com.homelog.entity.User;
-import com.homelog.mapper.FieldMapper;
-import com.homelog.mapper.ModuleMapper;
-import com.homelog.mapper.RecordMapper;
 import com.homelog.mapper.SpaceMemberMapper;
 import com.homelog.mapper.UserMapper;
 import com.homelog.security.CurrentUserService;
 import com.homelog.vo.ExportResultVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.ss.usermodel.BorderStyle;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -39,24 +41,27 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-import java.util.stream.Collectors;
 
 /**
  * 数据导出服务
- * 支持单模块 Excel 导出、全空间 ZIP 打包导出
+ * 支持单模块 Excel 导出、全空间 ZIP 打包导出。
+ *
+ * <p>去 EAV 化后列头按模块硬编码（不再读 field 元数据）；
+ * ExportRequest 以 moduleKey 定位模块。
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class ExportService {
 
-    private final ModuleMapper moduleMapper;
-    private final FieldMapper fieldMapper;
-    private final RecordMapper recordMapper;
+    private final DrugService drugService;
+    private final TodoService todoService;
+    private final NoteService noteService;
+    private final IdocService idocService;
+    private final SidejobService sidejobService;
     private final SpaceMemberMapper spaceMemberMapper;
     private final UserMapper userMapper;
     private final CurrentUserService currentUserService;
-    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${homelog.storage.local.base-path:./uploads}")
     private String basePath;
@@ -64,15 +69,34 @@ public class ExportService {
     @Value("${homelog.storage.local.base-url:/api/files}")
     private String baseUrl;
 
+    /** 导出模块固定顺序（与 ModuleRegistry 一致） */
+    private static final String[] MODULE_KEYS = {"drug", "todo", "note", "idoc", "sidejob"};
+
+    private static final Map<String, String> PRIORITY_LABELS = mapOf(
+            "high", "高", "medium", "中", "low", "低");
+    private static final Map<String, String> DOC_TYPE_LABELS = mapOf(
+            "id_card", "身份证", "passport", "护照", "driver_license", "驾驶证",
+            "medical_insurance", "医保卡", "policy", "保单", "other", "其他");
+    private static final Map<String, String> SIDEJOB_CATEGORY_LABELS = mapOf(
+            "writing", "写作", "design", "设计", "ecommerce", "电商", "media", "自媒体",
+            "translation", "翻译", "coding", "编程", "live", "直播", "other", "其他");
+    private static final Map<String, String> SIDEJOB_STATUS_LABELS = mapOf(
+            "active", "进行中", "paused", "暂停", "done", "已完成");
+    private static final Map<String, String> SETTLE_CYCLE_LABELS = mapOf(
+            "one_time", "单次", "daily", "日结", "weekly", "周结", "monthly", "月结");
+
     /**
      * 导出数据
      */
     @Transactional(readOnly = true)
     public ExportResultVO export(ExportRequest request) {
         Long spaceId = currentUserService.getCurrentSpaceId();
+        if (spaceId == null) {
+            throw new RuntimeException("当前账号未加入任何家庭空间");
+        }
 
         if ("module".equals(request.getScope())) {
-            return exportSingleModule(spaceId, request.getModuleId());
+            return exportSingleModule(spaceId, request.getModuleKey());
         } else if ("all".equals(request.getScope())) {
             return exportAllSpace(spaceId);
         } else {
@@ -83,47 +107,27 @@ public class ExportService {
     /**
      * 单模块导出 Excel
      */
-    private ExportResultVO exportSingleModule(Long spaceId, Long moduleId) {
-        Module module = moduleMapper.selectById(moduleId);
-        if (module == null || !module.getSpaceId().equals(spaceId)) {
-            throw new RuntimeException("模块不存在");
+    private ExportResultVO exportSingleModule(Long spaceId, String moduleKey) {
+        ModuleExport export = buildModuleExport(spaceId, moduleKey);
+        if (export == null) {
+            throw new RuntimeException("模块不存在: " + moduleKey);
         }
 
-        // 获取字段定义
-        List<Field> fields = fieldMapper.selectByModuleId(moduleId);
-        List<String> fieldKeys = fields.stream().map(Field::getFieldKey).collect(Collectors.toList());
-        List<String> fieldLabels = fields.stream().map(Field::getFieldLabel).collect(Collectors.toList());
-
-        // 获取所有记录（不分页）
-        List<Record> records = recordMapper.selectBySpaceAndModule(spaceId, moduleId);
-
-        // 获取成员映射
-        List<SpaceMember> members = spaceMemberMapper.selectBySpaceId(spaceId);
-        Map<Long, String> userIdToName = new HashMap<>();
-        for (SpaceMember m : members) {
-            User user = userMapper.selectById(m.getUserId());
-            if (user != null) {
-                userIdToName.put(m.getUserId(), user.getNickName() != null ? user.getNickName() : user.getUsername());
-            }
-        }
-
-        // 生成 Excel
-        String filename = String.format("%s_%s.xlsx", module.getModuleKey(), LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")));
+        String filename = String.format("%s_%s.xlsx", moduleKey,
+                LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")));
         String filePath = basePath + "/exports/" + filename;
 
         try {
-            generateModuleExcel(filePath, module, fieldKeys, fieldLabels, records, userIdToName);
+            generateExcel(filePath, export);
 
             File file = new File(filePath);
-            long fileSize = file.length();
-
             ExportResultVO result = new ExportResultVO()
                     .setDownloadUrl(baseUrl + "/exports/" + filename)
                     .setFilename(filename)
-                    .setFileSize(fileSize)
-                    .setRecordCount(records.size());
+                    .setFileSize(file.length())
+                    .setRecordCount(export.rowCount);
 
-            log.info("模块数据导出完成：模块={}，记录数={}，文件大小={}", module.getModuleKey(), records.size(), fileSize);
+            log.info("模块数据导出完成：模块={}，记录数={}，文件大小={}", moduleKey, export.rowCount, file.length());
             return result;
 
         } catch (IOException e) {
@@ -133,48 +137,31 @@ public class ExportService {
     }
 
     /**
-     * 全空间导出 ZIP (Excel + 图片)
+     * 全空间导出 ZIP（每模块一个 Excel + uploads 图片）
      */
     private ExportResultVO exportAllSpace(Long spaceId) {
-        // 获取所有启用模块
-        List<Module> modules = moduleMapper.selectEnabledBySpaceId(spaceId);
-
-        // 获取成员映射
-        List<SpaceMember> members = spaceMemberMapper.selectBySpaceId(spaceId);
-        Map<Long, String> userIdToName = new HashMap<>();
-        for (SpaceMember m : members) {
-            User user = userMapper.selectById(m.getUserId());
-            if (user != null) {
-                userIdToName.put(m.getUserId(), user.getNickName() != null ? user.getNickName() : user.getUsername());
-            }
-        }
+        Map<Long, String> userIdToName = loadUserIdToName(spaceId);
 
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
         String zipFilename = String.format("homelog_full_export_%s.zip", timestamp);
         String zipPath = basePath + "/exports/" + zipFilename;
 
         int totalRecords = 0;
+        int moduleCount = 0;
 
         try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zipPath))) {
-            // 为每个模块生成 Excel 并加入 ZIP
-            for (Module module : modules) {
-                List<Field> fields = fieldMapper.selectByModuleId(module.getId());
-                List<String> fieldKeys = fields.stream().map(Field::getFieldKey).collect(Collectors.toList());
-                List<String> fieldLabels = fields.stream().map(Field::getFieldLabel).collect(Collectors.toList());
+            for (String moduleKey : MODULE_KEYS) {
+                ModuleExport export = buildModuleExport(spaceId, moduleKey);
+                if (export == null) {
+                    continue;
+                }
+                totalRecords += export.rowCount;
+                moduleCount++;
 
-                List<Record> records = recordMapper.selectBySpaceAndModule(spaceId, module.getId());
-                totalRecords += records.size();
-
-                // 生成模块 Excel 到临时文件
-                String excelFilename = String.format("%s.xlsx", module.getModuleKey());
+                String excelFilename = moduleKey + ".xlsx";
                 String tempExcelPath = basePath + "/exports/temp_" + excelFilename;
-
-                generateModuleExcel(tempExcelPath, module, fieldKeys, fieldLabels, records, userIdToName);
-
-                // 加入 ZIP
+                generateExcel(tempExcelPath, export);
                 addFileToZipCorrect(zos, tempExcelPath, "data/" + excelFilename);
-
-                // 清理临时文件
                 Files.deleteIfExists(Paths.get(tempExcelPath));
             }
 
@@ -182,15 +169,13 @@ public class ExportService {
             packImagesToZip(zos, spaceId);
 
             File zipFile = new File(zipPath);
-            long fileSize = zipFile.length();
-
             ExportResultVO result = new ExportResultVO()
                     .setDownloadUrl(baseUrl + "/exports/" + zipFilename)
                     .setFilename(zipFilename)
-                    .setFileSize(fileSize)
+                    .setFileSize(zipFile.length())
                     .setRecordCount(totalRecords);
 
-            log.info("全空间数据导出完成：模块数={}，记录数={}，文件大小={}", modules.size(), totalRecords, fileSize);
+            log.info("全空间数据导出完成：模块数={}，记录数={}，文件大小={}", moduleCount, totalRecords, zipFile.length());
             return result;
 
         } catch (IOException e) {
@@ -199,21 +184,127 @@ public class ExportService {
         }
     }
 
+    // ------------------------------------------------------------------
+    // 模块导出定义（表头 + 数据行，按模块硬编码）
+    // ------------------------------------------------------------------
+
+    /** 单模块导出内容：sheet 名 + 表头 + 数据行 */
+    private static class ModuleExport {
+        final String sheetName;
+        final String[] headers;
+        final List<Object[]> rows;
+        final int rowCount;
+
+        ModuleExport(String sheetName, String[] headers, List<Object[]> rows) {
+            this.sheetName = sheetName;
+            this.headers = headers;
+            this.rows = rows;
+            this.rowCount = rows.size();
+        }
+    }
+
+    private ModuleExport buildModuleExport(Long spaceId, String moduleKey) {
+        Map<Long, String> userIdToName = loadUserIdToName(spaceId);
+        DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        DateTimeFormatter df = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
+        switch (moduleKey == null ? "" : moduleKey) {
+            case "drug": {
+                List<Object[]> rows = new ArrayList<>();
+                for (Drug d : drugService.selectAllBySpace(spaceId)) {
+                    rows.add(new Object[]{
+                            d.getDrugName(), fmt(d.getExpireDate(), df), d.getLocation(), d.getUsageDosage(),
+                            d.getIndications(), d.getContraindication(), fmt(d.getPurchaseDate(), df),
+                            d.getQuantity(), d.getUnit(), d.getMinStock(),
+                            userIdToName.getOrDefault(d.getMemberId(), ""),
+                            creatorName(userIdToName, d), d.getTags(), yesNo(d), fmt(d.getCreatedAt(), dtf)
+                    });
+                }
+                return new ModuleExport("药品档案", new String[]{
+                        "药品名", "有效期", "存放位置", "用法用量", "适用症状", "禁忌", "购买日期",
+                        "剩余数量", "单位", "最低库存", "绑定成员", "创建人", "标签", "是否私密", "创建时间"
+                }, rows);
+            }
+            case "todo": {
+                List<Object[]> rows = new ArrayList<>();
+                for (Todo t : todoService.selectAllBySpace(spaceId)) {
+                    rows.add(new Object[]{
+                            t.getTitle(), fmt(t.getDueDate(), df), userIdToName.getOrDefault(t.getAssigneeId(), ""),
+                            label(PRIORITY_LABELS, t.getPriority()), t.getRepeatRule(), t.getRemark(),
+                            yesNo(t.getChecked() != null && t.getChecked() == 1), t.getTags(),
+                            yesNo(t), fmt(t.getCreatedAt(), dtf)
+                    });
+                }
+                return new ModuleExport("家庭待办", new String[]{
+                        "标题", "截止日期", "分配给", "优先级", "循环规则", "备注", "已完成",
+                        "标签", "是否私密", "创建时间"
+                }, rows);
+            }
+            case "note": {
+                List<Object[]> rows = new ArrayList<>();
+                for (Note n : noteService.selectAllBySpace(spaceId)) {
+                    rows.add(new Object[]{
+                            n.getTitle(), n.getContent(), fmt(n.getShootDate(), df), n.getLocation(),
+                            n.getImages() != null ? n.getImages().size() : 0, n.getTags(),
+                            yesNo(n), fmt(n.getCreatedAt(), dtf)
+                    });
+                }
+                return new ModuleExport("生活记事相册", new String[]{
+                        "标题", "内容", "拍摄日期", "地点", "图片数", "标签", "是否私密", "创建时间"
+                }, rows);
+            }
+            case "idoc": {
+                List<Object[]> rows = new ArrayList<>();
+                for (Idoc i : idocService.selectAllBySpace(spaceId)) {
+                    rows.add(new Object[]{
+                            label(DOC_TYPE_LABELS, i.getDocType()), i.getDocNumber(),
+                            userIdToName.getOrDefault(i.getHolderId(), ""),
+                            fmt(i.getIssueDate(), df), fmt(i.getExpireDate(), df),
+                            i.getIssueAuthority(), i.getRemark(),
+                            i.getImages() != null ? i.getImages().size() : 0, i.getTags(),
+                            yesNo(i), fmt(i.getCreatedAt(), dtf)
+                    });
+                }
+                return new ModuleExport("证件档案", new String[]{
+                        "证件类型", "证件号", "持有人", "签发日期", "有效期", "发证机关", "备注",
+                        "扫描件数", "标签", "是否私密", "创建时间"
+                }, rows);
+            }
+            case "sidejob": {
+                List<Object[]> rows = new ArrayList<>();
+                for (Sidejob s : sidejobService.selectAllBySpace(spaceId)) {
+                    rows.add(new Object[]{
+                            s.getTitle(), label(SIDEJOB_CATEGORY_LABELS, s.getCategory()),
+                            label(SIDEJOB_STATUS_LABELS, s.getStatus()), fmt(s.getStartDate(), df),
+                            s.getIncome(), s.getCost(), label(SETTLE_CYCLE_LABELS, s.getSettleCycle()),
+                            s.getClient(), userIdToName.getOrDefault(s.getOwnerId(), ""), s.getRemark(),
+                            s.getImages() != null ? s.getImages().size() : 0, s.getTags(),
+                            yesNo(s), fmt(s.getCreatedAt(), dtf)
+                    });
+                }
+                return new ModuleExport("副业", new String[]{
+                        "副业名称", "副业类型", "状态", "开始日期", "收入(元)", "支出(元)", "结算周期",
+                        "客户/平台", "负责人", "备注", "凭证截图数", "标签", "是否私密", "创建时间"
+                }, rows);
+            }
+            default:
+                return null;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Excel / ZIP 工具
+    // ------------------------------------------------------------------
+
     /**
      * 生成单模块 Excel（使用 SXSSFWorkbook 流式写入，支持大数据量）
      */
-    private void generateModuleExcel(String filePath, Module module, List<String> fieldKeys,
-                                     List<String> fieldLabels, List<Record> records,
-                                     Map<Long, String> userIdToName) throws IOException {
-
-        // 确保目录存在
+    private void generateExcel(String filePath, ModuleExport export) throws IOException {
         Files.createDirectories(Paths.get(filePath).getParent());
 
-        // 使用 SXSSFWorkbook (流式写入，窗口大小 100 行)
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(100)) {
-            Sheet sheet = workbook.createSheet(module.getName());
+            Sheet sheet = workbook.createSheet(export.sheetName);
 
-            // 表头样式
             CellStyle headerStyle = workbook.createCellStyle();
             Font headerFont = workbook.createFont();
             headerFont.setBold(true);
@@ -225,7 +316,6 @@ public class ExportService {
             headerStyle.setBorderLeft(BorderStyle.THIN);
             headerStyle.setBorderRight(BorderStyle.THIN);
 
-            // 数据样式
             CellStyle dataStyle = workbook.createCellStyle();
             dataStyle.setBorderBottom(BorderStyle.THIN);
             dataStyle.setBorderTop(BorderStyle.THIN);
@@ -233,76 +323,45 @@ public class ExportService {
             dataStyle.setBorderRight(BorderStyle.THIN);
             dataStyle.setWrapText(true);
 
-            // 写入表头
             Row headerRow = sheet.createRow(0);
-            String[] headers = new String[fieldKeys.size() + 7]; // 基础字段 + 动态字段
-            headers[0] = "记录ID";
-            headers[1] = "标题";
-            headers[2] = "创建人";
-            headers[3] = "创建时间";
-            headers[4] = "更新时间";
-            headers[5] = "提醒日期";
-            headers[6] = "是否私密";
-            for (int i = 0; i < fieldLabels.size(); i++) {
-                headers[7 + i] = fieldLabels.get(i);
-            }
-
-            for (int i = 0; i < headers.length; i++) {
+            for (int i = 0; i < export.headers.length; i++) {
                 Cell cell = headerRow.createCell(i);
-                cell.setCellValue(headers[i]);
+                cell.setCellValue(export.headers[i]);
                 cell.setCellStyle(headerStyle);
             }
 
-            // 写入数据
-            DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-            DateTimeFormatter df = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-
-            for (int r = 0; r < records.size(); r++) {
-                Record record = records.get(r);
+            for (int r = 0; r < export.rows.size(); r++) {
+                Object[] values = export.rows.get(r);
                 Row row = sheet.createRow(r + 1);
-
-                // 基础字段
-                row.createCell(0).setCellValue(record.getId());
-                row.createCell(1).setCellValue(record.getTitle() != null ? record.getTitle() : "");
-                row.createCell(2).setCellValue(userIdToName.getOrDefault(record.getCreatorId(), "未知"));
-                row.createCell(3).setCellValue(record.getCreatedAt() != null ? record.getCreatedAt().format(dtf) : "");
-                row.createCell(4).setCellValue(record.getUpdatedAt() != null ? record.getUpdatedAt().format(dtf) : "");
-                row.createCell(5).setCellValue(record.getRemindDate() != null ? record.getRemindDate().format(df) : "");
-                row.createCell(6).setCellValue(record.getIsPrivate() == 1 ? "是" : "否");
-
-                // 动态字段
-                Map<String, Object> dataJson = parseJson(record.getDataJson());
-                for (int i = 0; i < fieldKeys.size(); i++) {
-                    String key = fieldKeys.get(i);
-                    Object value = dataJson.get(key);
-                    Cell cell = row.createCell(7 + i);
+                for (int c = 0; c < values.length; c++) {
+                    Cell cell = row.createCell(c);
                     cell.setCellStyle(dataStyle);
-                    if (value != null) {
-                        if (value instanceof Number) {
-                            cell.setCellValue(((Number) value).doubleValue());
-                        } else if (value instanceof Boolean) {
-                            cell.setCellValue((Boolean) value);
-                        } else {
-                            cell.setCellValue(value.toString());
-                        }
+                    Object value = values[c];
+                    if (value == null) {
+                        cell.setCellValue("");
+                    } else if (value instanceof Number) {
+                        cell.setCellValue(((Number) value).doubleValue());
+                    } else if (value instanceof Boolean) {
+                        cell.setCellValue((Boolean) value);
+                    } else {
+                        cell.setCellValue(value.toString());
                     }
                 }
             }
 
-            // 自动调整列宽
-            for (int i = 0; i < headers.length; i++) {
+            for (int i = 0; i < export.headers.length; i++) {
                 sheet.autoSizeColumn(i);
             }
 
-            // 写入文件
             try (FileOutputStream fos = new FileOutputStream(filePath)) {
                 workbook.write(fos);
             }
+            workbook.dispose();
         }
     }
 
     /**
-     * 打包图片到 ZIP
+     * 打包图片到 ZIP（uploads 目录下全部图片，与 EAV 版行为一致）
      */
     private void packImagesToZip(ZipOutputStream zos, Long spaceId) throws IOException {
         Path uploadsDir = Paths.get(basePath);
@@ -313,7 +372,8 @@ public class ExportService {
         Files.walk(uploadsDir)
                 .filter(Files::isRegularFile)
                 .filter(p -> {
-                    String ext = p.toString().substring(p.toString().lastIndexOf(".") + 1).toLowerCase();
+                    String name = p.toString();
+                    String ext = name.substring(name.lastIndexOf(".") + 1).toLowerCase();
                     return ext.equals("jpg") || ext.equals("jpeg") || ext.equals("png") || ext.equals("gif") || ext.equals("webp");
                 })
                 .forEach(p -> {
@@ -326,9 +386,6 @@ public class ExportService {
                 });
     }
 
-    /**
-     * 添加文件到 ZIP
-     */
     private void addFileToZipCorrect(ZipOutputStream zos, String filePath, String entryName) throws IOException {
         try (java.io.FileInputStream fis = new java.io.FileInputStream(filePath)) {
             ZipEntry entry = new ZipEntry(entryName);
@@ -342,18 +399,63 @@ public class ExportService {
         }
     }
 
-    /**
-     * 解析 JSON 字符串
-     */
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> parseJson(String json) {
-        if (json == null || json.trim().isEmpty()) {
-            return new HashMap<>();
+    // ------------------------------------------------------------------
+    // 小工具
+    // ------------------------------------------------------------------
+
+    private Map<Long, String> loadUserIdToName(Long spaceId) {
+        Map<Long, String> userIdToName = new HashMap<>();
+        List<SpaceMember> members = spaceMemberMapper.selectBySpaceId(spaceId);
+        if (members == null) {
+            return userIdToName;
         }
-        try {
-            return objectMapper.readValue(json, Map.class);
-        } catch (Exception e) {
-            return new HashMap<>();
+        for (SpaceMember m : members) {
+            User user = userMapper.selectById(m.getUserId());
+            if (user != null) {
+                userIdToName.put(m.getUserId(),
+                        user.getNickName() != null && !user.getNickName().trim().isEmpty()
+                                ? user.getNickName() : user.getUsername());
+            }
         }
+        return userIdToName;
+    }
+
+    private static String creatorName(Map<Long, String> userIdToName, Object record) {
+        // 创建人不单独成列逻辑：drug/todo/note/idoc/sidejob 的创建人列统一按 creatorId 解析
+        if (record instanceof com.homelog.entity.BaseRecord) {
+            return userIdToName.getOrDefault(((com.homelog.entity.BaseRecord) record).getCreatorId(), "未知");
+        }
+        return "";
+    }
+
+    private static String yesNo(Object record) {
+        if (record instanceof com.homelog.entity.BaseRecord) {
+            Integer isPrivate = ((com.homelog.entity.BaseRecord) record).getIsPrivate();
+            return isPrivate != null && isPrivate == 1 ? "是" : "否";
+        }
+        return "否";
+    }
+
+    private static String yesNo(Boolean value) {
+        return Boolean.TRUE.equals(value) ? "是" : "否";
+    }
+
+    private static String fmt(java.time.temporal.TemporalAccessor value, DateTimeFormatter formatter) {
+        return value == null ? "" : formatter.format(value);
+    }
+
+    private static String label(Map<String, String> labels, String value) {
+        if (value == null || value.isEmpty()) {
+            return "";
+        }
+        return labels.getOrDefault(value, value);
+    }
+
+    private static Map<String, String> mapOf(String... kv) {
+        Map<String, String> map = new HashMap<>();
+        for (int i = 0; i + 1 < kv.length; i += 2) {
+            map.put(kv[i], kv[i + 1]);
+        }
+        return map;
     }
 }

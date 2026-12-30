@@ -51,7 +51,6 @@ export const useAuthStore = defineStore('auth', () => {
   const canDelete = computed(() => roleAbility.canDelete(role.value))
   const canSeePrivate = computed(() => roleAbility.canSeePrivate(role.value))
   const canManageMembers = computed(() => roleAbility.canManageMembers(role.value))
-  const canManageModule = computed(() => roleAbility.canManageModule(role.value))
   const isOwner = computed(() => roleAbility.isOwner(role.value))
   /** 当前空间对象（切换器展示用） */
   const currentSpace = computed(() => spaces.value.find(s => s.id === spaceId.value) || null)
@@ -330,7 +329,6 @@ export const useAuthStore = defineStore('auth', () => {
     canDelete,
     canSeePrivate,
     canManageMembers,
-    canManageModule,
     initAuth,
     login,
     register,

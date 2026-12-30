@@ -123,7 +123,7 @@ public class CurrentUserService {
     /**
      * 当前用户是否具备管理权（owner 或 admin）。
      * <p>这是<b>档位</b>判断；需要权限语义时用
-     * {@link Role#canManageMembers(Integer)} / {@link Role#canManageModule(Integer)} 等。
+     * {@link Role#canManageMembers(Integer)} / {@link Role#canSeePrivate(Integer)} 等。
      */
     public boolean isAdmin() {
         return Role.isAdmin(getCurrentRole());

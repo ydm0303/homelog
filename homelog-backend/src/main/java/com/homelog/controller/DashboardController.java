@@ -1,6 +1,6 @@
 package com.homelog.controller;
 
-import com.homelog.service.RecordService;
+import com.homelog.service.DashboardService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -20,7 +20,7 @@ import java.util.Map;
 @Slf4j
 public class DashboardController {
 
-    private final RecordService recordService;
+    private final DashboardService dashboardService;
 
     /**
      * 首页聚合数据
@@ -28,7 +28,7 @@ public class DashboardController {
      */
     @GetMapping("/summary")
     public ResponseEntity<Map<String, Object>> summary() {
-        Map<String, Object> summary = recordService.getDashboardSummary();
+        Map<String, Object> summary = dashboardService.getDashboardSummary();
         log.info("首页聚合数据查询完成：模块数={}", ((java.util.List<?>) summary.get("modules")).size());
         return ResponseEntity.ok(summary);
     }

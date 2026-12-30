@@ -30,7 +30,7 @@
         <div class="filter-group">
           <span class="filter-label">模块：</span>
           <el-select
-            v-model="filterModuleId"
+            v-model="filterModuleKey"
             placeholder="全部模块"
             size="small"
             class="filter-select"
@@ -39,9 +39,9 @@
             <el-option label="全部模块" value="" />
             <el-option
               v-for="module in searchableModules"
-              :key="module.id"
+              :key="module.moduleKey"
               :label="module.name"
-              :value="module.id"
+              :value="module.moduleKey"
             />
           </el-select>
         </div>
@@ -109,14 +109,14 @@
         :empty-description="
           searchKeyword
             ? '检查拼写、尝试其他关键词，或减少筛选条件'
-            : '支持搜索标题、标签、字段内容，以及已禁用模块的历史数据'
+            : '支持搜索标题、标签和模块内容'
         "
         min-height="320px"
       >
         <div class="results-list">
         <div
           v-for="record in results"
-          :key="record.id"
+          :key="`${record.moduleKey}-${record.id}`"
           class="result-item"
           role="button"
           tabindex="0"
@@ -135,10 +135,10 @@
             <span class="result-time">{{ formatDateTime(record.createdAt) }}</span>
           </div>
 
-          <!-- 标题/核心内容 -->
+          <!-- 标题 -->
           <h3 class="result-title">
             <HighlightText
-              :text="record.title || getFirstFieldValue(record)"
+              :text="record.title || '无标题记录'"
               :keyword="searchKeyword"
             />
           </h3>
@@ -146,20 +146,6 @@
           <!-- 高亮片段（纯文本分段渲染，不使用 v-html） -->
           <div v-if="record.highlightSnippet" class="result-snippet">
             <HighlightText :text="record.highlightSnippet" :keyword="searchKeyword" />
-          </div>
-
-          <!-- 字段预览 -->
-          <div class="result-fields" v-if="Object.keys(getDisplayFields(record)).length > 0">
-            <span
-              v-for="(value, key) in getDisplayFields(record)"
-              :key="key"
-              class="field-chip"
-            >
-              <span class="field-label">{{ key }}：</span>
-              <span class="field-value">
-                <HighlightText :text="String(value)" :keyword="searchKeyword" />
-              </span>
-            </span>
           </div>
 
           <!-- 标签 -->
@@ -203,10 +189,12 @@
 </template>
 
 <script setup lang="ts">
+// 全局搜索：适配新 SearchResultVO（title + highlightSnippet，无 dataJson），
+// 模块筛选用 moduleKey；标签下拉聚合 5 个模块的 tags 接口。
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useModuleStore } from '@/stores/module'
-import { recordApi, searchApi } from '@/api'
+import { getModuleApi, searchApi } from '@/api'
+import { MODULE_ORDER, getModuleDef } from '@/config/modules'
 import { Search, Refresh, Clock } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import HighlightText from '@/components/HighlightText.vue'
@@ -215,13 +203,13 @@ import AppCard from '@/components/ui/AppCard.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import { formatDate as formatDateSafe, formatDateTime as formatDateTimeSafe, dayDiffFromToday } from '@/utils/date'
 import { getModuleTagType } from '@/utils/module'
+import type { SearchResultVO } from '@/types'
 
 const router = useRouter()
 const route = useRoute()
-const moduleStore = useModuleStore()
 
 // 响应式状态
-const results = ref<any[]>([])
+const results = ref<SearchResultVO[]>([])
 const loading = ref(false)
 const total = ref(0)
 const page = ref(1)
@@ -229,7 +217,7 @@ const pageSize = ref(20)
 const searchTime = ref(0)
 
 const searchKeyword = ref('')
-const filterModuleId = ref<number | null>(null)
+const filterModuleKey = ref<string | null>(null)
 const filterTag = ref('')
 const filterDateRange = ref<[string, string] | null>(null)
 
@@ -238,18 +226,23 @@ const searchStartTime = ref(0)
 
 // 从 URL query 恢复搜索参数
 const initialKeyword = route.query.q as string
-const initialModuleId = route.query.moduleId ? Number(route.query.moduleId) : null
+const initialModuleKey = (route.query.moduleKey as string) || null
 const initialTag = route.query.tag as string
 
 if (initialKeyword) searchKeyword.value = initialKeyword
-if (initialModuleId) filterModuleId.value = initialModuleId
+if (initialModuleKey) filterModuleKey.value = initialModuleKey
 if (initialTag) filterTag.value = initialTag
 
-// 可搜索模块（包括已禁用但有历史数据的模块）
-const searchableModules = computed(() => moduleStore.allModules.filter(m => m.id))
+// 可搜索模块（5 个内置模块固定全部可搜）
+const searchableModules = computed(() =>
+  MODULE_ORDER.map(moduleKey => ({
+    moduleKey,
+    name: getModuleDef(moduleKey)?.name || moduleKey
+  }))
+)
 
 const hasActiveFilters = computed(() =>
-  filterModuleId.value !== null ||
+  Boolean(filterModuleKey.value) ||
   filterTag.value !== '' ||
   filterDateRange.value !== null
 )
@@ -268,7 +261,6 @@ watch(
 )
 
 onMounted(async () => {
-  await moduleStore.fetchAllModules() // 获取所有模块（含禁用）
   await fetchAllTags()
 
   // 如果有初始关键词，自动搜索
@@ -277,17 +269,25 @@ onMounted(async () => {
   }
 })
 
+// 无全局 tags 接口：聚合 5 个模块的 tags 后去重排序
 async function fetchAllTags() {
   try {
-    const response = await recordApi.tags()
-    allTags.value = Array.isArray(response.data) ? response.data : []
+    const responses = await Promise.all(
+      MODULE_ORDER.map(moduleKey => getModuleApi(moduleKey).tags().catch(() => null))
+    )
+    const merged = new Set<string>()
+    for (const response of responses) {
+      const tags = response?.data
+      if (Array.isArray(tags)) tags.forEach((tag: string) => merged.add(tag))
+    }
+    allTags.value = Array.from(merged).sort()
   } catch (e) {
     console.error('Failed to fetch all tags:', e)
   }
 }
 
 async function handleSearch() {
-  if (!searchKeyword.value.trim() && !filterModuleId.value && !filterTag.value && !filterDateRange.value) {
+  if (!searchKeyword.value.trim() && !filterModuleKey.value && !filterTag.value && !filterDateRange.value) {
     results.value = []
     total.value = 0
     return
@@ -297,20 +297,20 @@ async function handleSearch() {
   searchStartTime.value = Date.now()
 
   try {
-    const params: any = {
+    const params: Record<string, any> = {
       q: searchKeyword.value.trim(),
       page: page.value,
       size: pageSize.value
     }
 
-    if (filterModuleId.value) params.moduleId = filterModuleId.value
+    if (filterModuleKey.value) params.moduleKey = filterModuleKey.value
     if (filterTag.value) params.tag = filterTag.value
     if (filterDateRange.value) {
       params.startDate = filterDateRange.value[0]
       params.endDate = filterDateRange.value[1]
     }
 
-    const response = await searchApi.global(params)
+    const response = await searchApi.global(params as any)
     // 后端返回 { data, total, page, size }，不是裸数组
     const body = response.data
     results.value = Array.isArray(body?.data) ? body.data : []
@@ -320,7 +320,7 @@ async function handleSearch() {
     // 更新 URL 不刷新页面
     const query: any = { ...route.query }
     query.q = searchKeyword.value || undefined
-    query.moduleId = filterModuleId.value || undefined
+    query.moduleKey = filterModuleKey.value || undefined
     query.tag = filterTag.value || undefined
     router.replace({ query })
   } catch (error) {
@@ -356,49 +356,15 @@ function handleSizeChange(newSize: number) {
 }
 
 function resetFilters() {
-  filterModuleId.value = null
+  filterModuleKey.value = null
   filterTag.value = ''
   filterDateRange.value = null
   page.value = 1
   handleSearch()
 }
 
-function goToDetail(record: any) {
+function goToDetail(record: SearchResultVO) {
   router.push(`/module/${record.moduleKey}/${record.id}`)
-}
-
-// 搜索结果接口返回的 dataJson 是 JSON 字符串（RecordVO 才是对象），统一解析后再使用
-function parseDataJson(record: any): Record<string, any> {
-  const raw = record?.dataJson
-  if (!raw) return {}
-  if (typeof raw === 'object') return raw
-  try {
-    const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? parsed : {}
-  } catch {
-    return {}
-  }
-}
-
-function getFirstFieldValue(record: any): string {
-  const dataJson = parseDataJson(record)
-  const keys = Object.keys(dataJson)
-  if (keys.length === 0) return '无标题记录'
-  const val = dataJson[keys[0]]
-  return typeof val === 'string' ? val.substring(0, 50) : String(val).substring(0, 50)
-}
-
-function getDisplayFields(record: any): Record<string, any> {
-  const dataJson = parseDataJson(record)
-  const result: Record<string, any> = {}
-  let count = 0
-  for (const [key, val] of Object.entries(dataJson)) {
-    if (!['is_private'].includes(key) && count < 4) {
-      result[key] = typeof val === 'string' ? val.substring(0, 40) : String(val).substring(0, 40)
-      count++
-    }
-  }
-  return result
 }
 
 function getRemindClass(remindDate: string) {
@@ -507,7 +473,6 @@ function formatDateTime(dateStr: string) {
       p {
         font-weight: 600;
         margin-bottom: 12px;
-        color: $text-primary;
       }
 
       ul {
@@ -583,43 +548,6 @@ function formatDateTime(dateStr: string) {
             color: $warning-text;
             padding: 0 2px;
             border-radius: 2px;
-          }
-        }
-
-        .result-fields {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 8px;
-          margin-bottom: 8px;
-
-          .field-chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            padding: 2px 8px;
-            background: $bg-color;
-            border: 1px solid $border-color-light;
-            border-radius: $border-radius-base;
-            font-size: 12px;
-
-            .field-label {
-              color: $text-secondary;
-            }
-
-            .field-value {
-              color: $text-primary;
-              max-width: 160px;
-              overflow: hidden;
-              text-overflow: ellipsis;
-              white-space: nowrap;
-
-              .highlight {
-                background: $warning-bg;
-                color: $warning-text;
-                padding: 0 2px;
-                border-radius: 2px;
-              }
-            }
           }
         }
 

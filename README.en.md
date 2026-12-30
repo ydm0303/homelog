@@ -31,7 +31,7 @@ HomeLog is a digital household management platform designed for families to coll
 | Todo Items | Task assignment, notifications |
 | Life Notes | Diary, photo albums |
 | ID Documents | ID cards, insurance cards, etc. |
-| Custom Forms | Flexible data entry structures |
+| Side Jobs | Side-job projects, income/expense and settlement cycles |
 | Global Search | Cross-module quick search |
 | Import/Export | CSV/Excel data migration |
 
@@ -72,7 +72,7 @@ home-log/
 ├── docs/                     # Documentation
 │   └── ux/                   # UX design specs
 │
-└── db/migration/             # Flyway migrations
+└── homelog-backend/src/main/resources/db/migration/   # Flyway migrations (V1–V9)
 ```
 
 ## Quick Start
