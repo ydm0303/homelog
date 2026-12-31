@@ -1,0 +1,78 @@
+# ============================================================================
+# 家记 (HomeLog) - 阿里云 ECS Docker Compose 部署
+# 用法：
+#   1. cp .env.example .env  并填写真实密码/密钥
+#   2. docker compose up -d --build
+# 架构：mysql(8.0) + backend(Spring Boot, 内部端口 10000) + frontend(Nginx, 对外 80)
+# ============================================================================
+name: homelog
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: homelog-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: homelog
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+    # 不对外发布 3306 端口，仅容器网络内可达（安全）
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${DB_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  backend:
+    build:
+      context: ../../homelog-backend
+    container_name: homelog-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://mysql:3306/homelog?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
+      DB_USER: root
+      DB_PASS: ${DB_ROOT_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_PASSWORD: ${MAIL_PASSWORD}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL}
+      # application-prod.yml 中 cors.allow-origins: ${origins}，环境变量名就是 origins
+      origins: ${CORS_ORIGINS}
+      # 镜像内 /app/uploads 属主是 homelog 用户，配合下面 named volume 可写
+      HOMELOG_STORAGE_LOCAL_BASE_PATH: /app/uploads
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+      VAPID_SUBJECT: ${VAPID_SUBJECT}
+    volumes:
+      - uploads:/app/uploads
+    # 后端不直接对外暴露，由前端 Nginx 反代 /api/
+    expose:
+      - "10000"
+
+  frontend:
+    build:
+      context: ../../homelog-frontend
+    container_name: homelog-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    volumes:
+      # 覆盖镜像内默认配置：仓库自带 nginx.conf 反代到 backend:8080，
+      # 但 prod 后端监听 10000，这里用修正版（并放大上传体积限制）
+      - ./nginx-prod.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  mysql-data:
+  uploads:

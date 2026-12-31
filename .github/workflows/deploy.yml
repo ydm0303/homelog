@@ -1,0 +1,64 @@
+# ============================================================================
+# 家记 HomeLog · 主分支自动部署到阿里云 ECS
+# ============================================================================
+# 触发：main 分支 push 且涉及后端/前端/部署文件的变动（文档改动不触发）
+#       也可在 Actions 页面手动触发（workflow_dispatch）
+# 流程：SSH 登录 ECS → 执行 deploy/aliyun-ecs/deploy.sh
+#       （脚本负责：git 更新 → docker compose 构建 → 重启 → 健康检查 → 失败回滚）
+#
+# 需要在仓库 Settings → Secrets and variables → Actions 中配置：
+#   ECS_HOST      ECS 公网 IP（或域名）
+#   ECS_USER      SSH 用户名（如 root）
+#   ECS_SSH_KEY   SSH 私钥全文（含 BEGIN/END 行，公钥已加入 ECS authorized_keys）
+# 如 SSH 端口不是 22，修改下方 port 输入。
+# ============================================================================
+
+name: Deploy to ECS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'homelog-backend/**'
+      - 'homelog-frontend/**'
+      - 'deploy/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+# 最小权限原则
+permissions:
+  contents: read
+
+# 部署串行执行：新提交排队等待，不取消正在进行的部署（cancel-in-progress: false）
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: 部署到阿里云 ECS
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      # Secrets 未配置时跳过（避免初始设置阶段反复红灯），配置后自动生效
+      - name: 检查部署密钥是否已配置
+        id: check
+        run: |
+          if [ -z "${{ secrets.ECS_HOST }}" ] || [ -z "${{ secrets.ECS_SSH_KEY }}" ]; then
+            echo "ECS_HOST / ECS_SSH_KEY 未配置，跳过部署（见 deploy/aliyun-ecs/CI-CD.md）"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: SSH 执行 ECS 部署脚本
+        if: steps.check.outputs.skip != 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          username: ${{ secrets.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
+          port: 22
+          # 脚本非零退出即判定部署失败（deploy.sh 内部已做回滚）
+          script_stop: true
+          command_timeout: 25m
+          script: /opt/homelog/deploy/aliyun-ecs/deploy.sh
