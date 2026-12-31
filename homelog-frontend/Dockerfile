@@ -28,9 +28,10 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 # 暴露端口
 EXPOSE 80
 
-# 健康检查
+# 健康检查（用 127.0.0.1 而非 localhost：容器内 localhost 可能解析到 IPv6 ::1，
+# 而 nginx 默认只监听 IPv4，导致 Connection refused 误报 unhealthy）
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
-    CMD wget -q --spider http://localhost/ || exit 1
+    CMD wget -q --spider http://127.0.0.1/ || exit 1
 
 # 启动 Nginx
 CMD ["nginx", "-g", "daemon off;"]

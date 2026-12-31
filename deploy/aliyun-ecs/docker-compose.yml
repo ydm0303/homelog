@@ -50,6 +50,9 @@ services:
       origins: ${CORS_ORIGINS}
       # 镜像内 /app/uploads 属主是 homelog 用户，配合下面 named volume 可写
       HOMELOG_STORAGE_LOCAL_BASE_PATH: /app/uploads
+      # 未配置 SMTP 时关闭 mail 健康检查（否则 actuator health 永远 DOWN，
+      # 导致容器 unhealthy、CI 部署误判回滚）。配好 MAIL_* 后可改回 true
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
       VAPID_SUBJECT: ${VAPID_SUBJECT}
