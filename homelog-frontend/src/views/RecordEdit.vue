@@ -157,11 +157,20 @@ async function handleSave(payload: Record<string, any>) {
       await api.update({ id: Number(recordId), ...payload })
       ElMessage.success('保存成功')
       clearDraft()
+      // 保存后回退到来源页（从详情进来即回详情，详情页会重新拉取最新数据）；
+      // 无历史记录可退（如直接打开编辑链接）时兜底跳详情
+      if (window.history.state?.back) {
+        router.back()
+      } else {
+        router.replace(`/module/${moduleKey}/${recordId}`)
+      }
     } else {
       const response = await api.create(payload)
       ElMessage.success('创建成功')
       clearDraft()
-      router.push(`/module/${moduleKey}/${response.data.id}`)
+      // 用 replace 而非 push：把历史栈里的"创建页"原位替换成详情页，
+      // 这样详情页点返回会回到列表页，而不是已提交过的创建表单
+      router.replace(`/module/${moduleKey}/${response.data.id}`)
     }
   } catch (error) {
     console.error('Save failed:', error)
@@ -188,10 +197,12 @@ async function handleDelete() {
 }
 
 function goBack() {
-  if (isEdit.value) {
-    router.push(`/module/${moduleKey}/${recordId}`)
+  // 优先回退到来源页（列表/详情），避免 push 追加历史后
+  // "返回"又落回编辑页或已提交的创建表单；无历史记录时兜底跳转
+  if (window.history.state?.back) {
+    router.back()
   } else {
-    router.push(`/module/${moduleKey}`)
+    router.replace(isEdit.value ? `/module/${moduleKey}/${recordId}` : `/module/${moduleKey}`)
   }
 }
 
