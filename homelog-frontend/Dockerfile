@@ -8,7 +8,8 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 
 # 复制 lockfile 并安装依赖（npm ci 保证与 package-lock.json 严格一致）
-COPY package.json package-lock.json ./
+# .npmrc 指定 npmmirror 国内镜像加速
+COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 
 # 复制源码并构建

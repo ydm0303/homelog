@@ -6,6 +6,9 @@ FROM maven:3.8-openjdk-8-slim AS builder
 
 WORKDIR /app
 
+# 国内构建加速：阿里云 Maven 镜像（仅影响镜像构建，不影响本地开发）
+COPY maven-settings.xml /root/.m2/settings.xml
+
 # 复制 pom.xml 并下载依赖（利用缓存层）
 COPY pom.xml .
 RUN mvn dependency:go-offline -B
