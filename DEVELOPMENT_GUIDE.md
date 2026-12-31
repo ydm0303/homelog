@@ -6,7 +6,7 @@
 - **Maven 3.6+** (已安装)
 - **MySQL 8.0** (已运行；后端首次启动时 Flyway 会自动执行 `homelog-backend/src/main/resources/db/migration/` 下的 V1~V9)
 - **Node.js 18+** (需安装)
-- **pnpm 10+** (随 Node.js 安装后可用 `corepack enable` 启用；项目统一使用 pnpm)
+- **npm 9+** (随 Node.js 18+ 自带；项目统一使用 npm，依赖锁定文件为 `package-lock.json`)
 
 ---
 
@@ -69,7 +69,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ### 1. 安装 Node.js 18+
 - 下载: https://nodejs.org/ (推荐 LTS 版本)
 - 验证: `node --version` 应显示 v18+
-- 启用 pnpm: `corepack enable`（Node 自带，无需另外安装；首次运行会按 `package.json` 的 `packageManager` 拉取 pnpm 10）
+- npm 随 Node.js 自带，无需另外安装：验证 `npm --version`
 
 ### 2. 进入前端目录
 ```bash
@@ -78,17 +78,17 @@ cd d:/CodexWork/HomeLog/homelog-frontend
 
 ### 3. 安装依赖
 ```bash
-pnpm install
+npm install
 # 严格对齐 lockfile（等价于 CI 的检查）
-pnpm install --frozen-lockfile
+npm ci
 ```
 
-> 项目统一使用 **pnpm**，不要用 `npm install`：依赖锁定信息在 `pnpm-lock.yaml`，
-> `package-lock.json` 已被 `.gitignore` 忽略。混用包管理器会产生第二套依赖树。
+> 项目统一使用 **npm**，不要用 pnpm/yarn：依赖锁定信息在 `package-lock.json`（已提交入库），
+> 混用包管理器会产生第二套依赖树。
 
 ### 4. 启动开发服务器
 ```bash
-pnpm dev
+npm run dev
 ```
 
 前端将在 `http://localhost:5173` 启动
@@ -114,22 +114,22 @@ mvn flyway:migrate -Dflyway.url=jdbc:mysql://localhost:3306/homelog -Dflyway.use
 ### 前端
 ```bash
 # 类型检查
-pnpm type-check  # 或 pnpm exec vue-tsc --noEmit
+npm run type-check  # 或 npx vue-tsc --noEmit
 
 # 代码检查
-pnpm lint
+npm run lint
 
 # 代码格式化
-pnpm format
+npm run format
 
 # 生产构建
-pnpm build
+npm run build
 
 # 预览生产构建
-pnpm preview
+npm run preview
 
 # 单元测试
-pnpm test
+npm test
 ```
 
 ---
@@ -222,11 +222,10 @@ docker-compose up -d
 | `-StrictLint` | ESLint 告警即失败（默认只告警，不阻断） |
 | `-RunTests` | 后端跑单元测试（默认 `-DskipTests`） |
 | `-Clean` | 后端先 `mvn clean`，默认复用 target 以适配离线环境 |
-| `-TypeCheck` | 额外跑 `pnpm type-check`（vue-tsc） |
-| `-CleanInstall` | 清空 `node_modules` 后强制 `pnpm install --frozen-lockfile` |
+| `-TypeCheck` | 额外跑 `npm run type-check`（vue-tsc） |
+| `-CleanInstall` | 强制 `npm ci`（清空并重装 node_modules） |
 
-> 脚本要求 PATH 里有 `pnpm`（`corepack enable` 后即可）。前端所有命令都走 pnpm，
-> 不再调用 npm/npx。
+> 脚本要求 PATH 里有 `npm`（随 Node.js 自带）。前端所有命令都走 npm。
 
 ---
 
@@ -263,9 +262,9 @@ docker-compose up -d
 - 或设置环境变量: `MAVEN_OPTS="-Xmx1024m"`
 
 ### 前端依赖安装失败
-- 使用淘宝镜像: `pnpm config set registry https://registry.npmmirror.com`
-- pnpm 未安装: `corepack enable`（Node 18+ 自带），或 `npm install -g pnpm@10`
-- 校验 lockfile 一致: `pnpm install --frozen-lockfile`
+- 使用淘宝镜像: `npm config set registry https://registry.npmmirror.com`
+- npm 不可用: 升级 Node.js 到 18+（npm 随 Node.js 自带）
+- 校验 lockfile 一致: `npm ci`
 
 ### 端口冲突
 - 后端默认 8080，前端默认 5173

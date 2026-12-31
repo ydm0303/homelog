@@ -10,7 +10,7 @@
 //   6. .vue 的 <style> 中禁止裸 px 尺寸（使用 $text-* / $border-radius-* / $spacing-*）
 //      存量文件按 scripts/style-baseline.json 的计数豁免，额度只减不增
 //
-// 运行：pnpm lint:styles
+// 运行：npm run lint:styles
 // 重新生成豁免表（收拾完一页后跑一次，额度自动收紧）：
 //   node scripts/lint-styles.mjs --update
 // ============================================================

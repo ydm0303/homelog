@@ -1,7 +1,7 @@
 services:
   - type: static
     name: homelog-frontend
-    buildCommand: pnpm install && pnpm run build
+    buildCommand: npm ci && npm run build
     staticPublishPath: dist
     pullRequestPreviewsEnabled: false
     # 路由（Vue history模式必备，兜底到index.html）

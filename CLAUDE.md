@@ -29,19 +29,19 @@ mvn test -Dtest=ClassName#methodName                 # run a single test
 
 ### Frontend (`homelog-frontend/`, run from that dir)
 
-**Use pnpm only** — `pnpm-lock.yaml` is the single lockfile (`packageManager` is pinned in `package.json`, CI and Docker both use pnpm). Do not run `npm install` here; `package-lock.json` is gitignored, and `pnpm install --frozen-lockfile` is what CI verifies against.
+**Use npm only** — `package-lock.json` is the single lockfile (committed to git; CI and Docker both run `npm ci`). Do not run `pnpm`/`yarn` here; the legacy `pnpm-lock.yaml` has been removed.
 
 ```bash
-pnpm install                  # or pnpm install --frozen-lockfile (CI-equivalent)
-pnpm dev            # dev server at :5173, proxies /api → :8080
-pnpm build          # production build (vite build only — does NOT type-check)
-pnpm type-check     # vue-tsc --noEmit
-pnpm lint           # eslint + style guard (node scripts/lint-styles.mjs)
-pnpm lint:fix       # eslint --fix only
-pnpm format         # prettier on src/**
-pnpm test           # vitest run
-npx vitest run src/path/to/file.spec.ts   # single test file (or: pnpm vitest run ...)
-pnpm test:watch     # vitest watch
+npm install                   # or npm ci (strict install from package-lock.json, CI-equivalent)
+npm run dev        # dev server at :5173, proxies /api → :8080
+npm run build      # production build (vite build only — does NOT type-check)
+npm run type-check # vue-tsc --noEmit
+npm run lint       # eslint + style guard (node scripts/lint-styles.mjs)
+npm run lint:fix   # eslint --fix only
+npm run format     # prettier on src/**
+npm test           # vitest run
+npx vitest run src/path/to/file.spec.ts   # single test file
+npm run test:watch # vitest watch
 ```
 
 ### Local CI self-check (PowerShell, repo root)

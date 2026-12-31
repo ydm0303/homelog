@@ -5,18 +5,15 @@
 # 构建阶段
 FROM node:20-alpine AS builder
 
-# 通过 corepack 启用 pnpm，版本取 package.json 的 packageManager 字段
-RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
-
 WORKDIR /app
 
-# 复制 lockfile 并安装依赖（--frozen-lockfile 保证与 pnpm-lock.yaml 一致）
-COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
+# 复制 lockfile 并安装依赖（npm ci 保证与 package-lock.json 严格一致）
+COPY package.json package-lock.json ./
+RUN npm ci
 
 # 复制源码并构建
 COPY . .
-RUN pnpm run build
+RUN npm run build
 
 # 运行阶段 - Nginx
 FROM nginx:alpine

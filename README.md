@@ -105,11 +105,11 @@ java -jar target/homelog-backend-1.0.0-SNAPSHOT.jar --spring.profiles.active=dev
 ```bash
 cd homelog-frontend
 
-# 安装依赖（项目统一使用 pnpm）
-pnpm install
+# 安装依赖（项目统一使用 npm）
+npm install
 
 # 启动开发服务器
-pnpm dev
+npm run dev
 ```
 
 访问 `http://localhost:5173` 即可看到前端页面。
@@ -256,11 +256,11 @@ java -jar target/homelog-backend-1.0.0-SNAPSHOT.jar --spring.profiles.active=dev
 ```bash
 cd homelog-frontend
 
-# Install dependencies (pnpm is the project's package manager)
-pnpm install
+# Install dependencies (npm is the project's package manager)
+npm install
 
 # Start dev server
-pnpm dev
+npm run dev
 ```
 
 Visit `http://localhost:5173` to access the application.

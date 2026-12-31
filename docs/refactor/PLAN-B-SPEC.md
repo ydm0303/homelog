@@ -245,7 +245,7 @@ select options 从旧字段定义抄（见 V1/V2/V7 迁移文件）。member 类
 ### 验证
 ```
 cd homelog-frontend
-pnpm type-check && pnpm lint && pnpm test   # 全部必须通过（node_modules 已存在）
+npm run type-check && npm run lint && npm test   # 全部必须通过（node_modules 已存在）
 ```
 
 ## 6. 分工与边界
